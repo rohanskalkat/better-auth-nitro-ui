@@ -122,6 +122,28 @@ const storage = createKeychainStorage({
 
 `nitro-keychain` is an optional peer dependency because it contains native code and must be installed and linked by the consuming application. On the iOS Simulator, keychain operations require a signed application build; unsigned `CODE_SIGNING_ALLOWED=NO` harness builds can exercise the storage contract with another storage implementation, while Android emulators can exercise the real keychain/keystore adapter directly.
 
+## Provenance
+
+This package is a selective TypeScript adaptation of `@better-auth/expo@1.7.29`, with Expo and React Native dependencies replaced by NitroUI-native dependencies. Upstream MIT copyright attribution is preserved in `LICENSE`.
+
+## Supported flows and limitations
+
+Supported:
+
+- email/password and other non-browser Better Auth flows through the standard Better Auth client;
+- persistent native cookies and cold-start session cache hydration;
+- browser-based social/OAuth authorization through `nitro-web-browser` and the server authorization proxy;
+- deep-link cookie propagation for trusted custom-scheme callbacks handled by the Better Auth server plugin;
+- optional wire compatibility with existing `@better-auth/expo` backends.
+
+Current limitations:
+
+- The client does not automatically refetch sessions when an app returns to the foreground or when network connectivity is restored. NitroUI does not currently expose first-class lifecycle/connectivity primitives equivalent to React Native `AppState` and `expo-network`.
+- Browser-based social sign-in resolves after cookies are merged but does not navigate the application. Navigation remains application-owned, matching Better Auth's native behavior.
+- The server can generate trusted deep links containing cookies, but this package does not consume OS-delivered cold-start links because NitroUI does not yet provide a general incoming-link API. Browser Auth Session return URLs are handled internally by `nitro-web-browser`.
+- iOS and Android are the intended native targets. Web, desktop, macOS, tvOS, Expo, and React Native runtimes are outside the package scope.
+- Client and server `expoCompatibility` settings must match. A compatibility-mode client can also talk to an unmodified backend using `@better-auth/expo`.
+
 ## Validation
 
 ```sh

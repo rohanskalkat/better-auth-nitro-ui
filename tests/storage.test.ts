@@ -136,4 +136,44 @@ describe('keychain adapter', () => {
     await storage.setItem('key', '')
     expect(await storage.getItem('key')).toBeNull()
   })
+
+
+  it('maps Unicode keys deterministically to ASCII service names', async () => {
+    keychainFake.values.clear()
+    const storage = createKeychainStorage()
+    await storage.setItem('better-auth:üñï', 'secret')
+    expect(keychainFake.setGenericPassword).toHaveBeenLastCalledWith(
+      'better-auth',
+      'secret',
+      expect.objectContaining({ service: 'better-auth-nitro-ui.better-auth%3A%C3%BC%C3%B1%C3%AF' }),
+    )
+    expect(await storage.getItem('better-auth:üñï')).toBe('secret')
+  })
+
+  it('passes through keychain options without allowing service override', async () => {
+    keychainFake.values.clear()
+    keychainFake.setGenericPassword.mockClear()
+    const storage = createKeychainStorage({
+      cloudSync: true,
+      accessGroup: 'group.example',
+      authenticationPrompt: { title: 'Unlock auth' },
+    })
+    await storage.setItem('key', 'secret')
+    expect(keychainFake.setGenericPassword).toHaveBeenLastCalledWith(
+      'better-auth',
+      'secret',
+      expect.objectContaining({
+        service: 'better-auth-nitro-ui.key',
+        cloudSync: true,
+        accessGroup: 'group.example',
+        authenticationPrompt: { title: 'Unlock auth' },
+      }),
+    )
+  })
+
+  it('propagates keychain read errors', async () => {
+    keychainFake.getGenericPassword.mockRejectedValueOnce(new Error('keychain unavailable'))
+    const storage = createKeychainStorage()
+    await expect(storage.getItem('key')).rejects.toThrow('keychain unavailable')
+  })
 })

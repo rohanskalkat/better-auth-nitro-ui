@@ -127,6 +127,31 @@ describe('nitro client plugin', () => {
     )
   })
 
+
+
+  it('does not merge cookies when the browser auth session is cancelled', async () => {
+    const { backing, client } = await createFixture()
+    browserMock.openAuthSessionAsync.mockResolvedValueOnce({ type: 'cancel', url: '' })
+    await client.signIn.social({
+      provider: 'google',
+      callbackURL: '/dashboard',
+    })
+    expect(backing.values.get('better-auth_cookie') ?? '').not.toContain('session-value')
+  })
+
+  it('does not merge cookies when a browser redirect has no cookie', async () => {
+    const { backing, client } = await createFixture()
+    browserMock.openAuthSessionAsync.mockResolvedValueOnce({
+      type: 'success',
+      url: 'nitroexample:///dashboard',
+    })
+    await client.signIn.social({
+      provider: 'google',
+      callbackURL: '/dashboard',
+    })
+    expect(backing.values.get('better-auth_cookie') ?? '').not.toContain('session-value')
+  })
+
   it('uses the expo authorization proxy in compatibility mode', async () => {
     const { client } = await createFixture(true)
     browserMock.openAuthSessionAsync.mockClear()
