@@ -1,18 +1,24 @@
 # better-auth-nitro-ui
 
-Standalone [Better Auth](https://www.better-auth.com/) server and client integration for NitroUI applications. It provides the same native authentication model as `@better-auth/expo` without depending on Expo or React Native.
+[![npm version](https://img.shields.io/npm/v/better-auth-nitro-ui)](https://www.npmjs.com/package/better-auth-nitro-ui)
 
-> **Status:** Initial implementation (`"private": true` until release readiness is confirmed).
+Standalone [Better Auth](https://www.better-auth.com/) server and client integration for NitroUI applications. It provides the same native authentication model as `@better-auth/expo` without depending on Expo or React Native.
 
 ## Installation
 
+Install in the NitroUI application:
+
 ```sh
-bun add better-auth-nitro-ui better-auth
-# For native client integrations:
-bun add nitro-web-browser nitro-keychain
+bun add better-auth-nitro-ui better-auth nitro-web-browser nitro-keychain
 ```
 
-`nitro-web-browser` and `nitro-keychain` are optional peer dependencies because they contain native code. Install them in the consuming NitroUI application and run its normal native preparation step.
+`nitro-web-browser` and `nitro-keychain` contain native code; run the application's normal native preparation step after installing so the modules are linked. On the server, only `better-auth-nitro-ui` and `better-auth` are needed:
+
+```sh
+bun add better-auth-nitro-ui better-auth
+```
+
+The two native packages are marked optional peer dependencies only so unusual setups can omit them — email/password-only apps never invoke the browser module, and applications with their own storage implementation can skip the keychain adapter. Typical applications should install both.
 
 ## Entrypoints
 
@@ -69,7 +75,7 @@ The shim only activates when `process.env` is missing or not an object, so it is
 Storage is injected explicitly. A scheme is required and is used to construct native callback URLs.
 
 ```ts
-import { createAuthClient } from 'better-auth/client'
+import { createAuthClient } from 'better-auth/react'
 import { nitroClient } from 'better-auth-nitro-ui/client'
 import { createKeychainStorage } from 'better-auth-nitro-ui/adapters/keychain'
 
@@ -83,6 +89,8 @@ export const authClient = createAuthClient({
   ],
 })
 ```
+
+Use `better-auth/react` rather than `better-auth/client` so React hooks such as `useSession` are available.
 
 Relative callback paths are converted into application deep links:
 
@@ -130,7 +138,16 @@ const storage = createKeychainStorage({
 })
 ```
 
-`nitro-keychain` is an optional peer dependency because it contains native code and must be installed and linked by the consuming application. On the iOS Simulator, keychain operations require a signed application build; unsigned `CODE_SIGNING_ALLOWED=NO` harness builds can exercise the storage contract with another storage implementation, while Android emulators can exercise the real keychain/keystore adapter directly.
+On the iOS Simulator, keychain operations require a signed application build. NitroUI's default build pipeline currently produces unsigned (`CODE_SIGNING_ALLOWED=NO`) builds that cannot use the data-protection keychain, so sign the simulator build ad-hoc — no developer account needed:
+
+```sh
+xcodebuild -project ios/NitroUI.xcodeproj -scheme NitroUI -configuration Debug \
+  -destination "platform=iOS Simulator,id=<simulator-udid>" \
+  -derivedDataPath .nitro/build \
+  CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- build
+```
+
+The storage layer degrades gracefully when the keychain is unavailable — reads become cache misses and writes become no-ops, so sessions work ephemerally instead of crashing — but persistence across relaunches requires the signed build. Android emulators can exercise the real keychain/keystore adapter directly.
 
 ## Provenance
 
@@ -189,6 +206,8 @@ bun run example:app
 Press `i` or `a` in the NitroUI dev server to build and open the app. The app uses `authexample://` as its redirect scheme. Android emulator traffic targets the host through `10.0.2.2`; iOS simulator traffic uses `127.0.0.1`. For browser-based OAuth on Android or for any physical device, point both the app's `baseURL` in `examples/AuthExample/src/auth.ts` and the server's `BETTER_AUTH_URL` at the development machine's LAN address. Email/password works on the Android emulator through `10.0.2.2` without that change, but the system browser cannot use the emulator loopback address for provider callbacks.
 
 Google sign-in is optional. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `examples/server/.env` before starting the server; without them the email/password flow remains available and the Google button reports that the provider is not configured. `examples/server/.env.example` lists the supported environment variables.
+
+The Google credentials must come from a **Web application** client in Google Cloud Console — the authorization-code exchange happens on the server, so iOS/Android-type clients cannot work. Register `http://127.0.0.1:8787/api/auth/callback/google` (that is `{BETTER_AUTH_URL}/callback/google`) as an authorized redirect URI, matching the host exactly: `127.0.0.1` and `localhost` are distinct to Google. The `authexample://` deep link is never registered with Google — the browser session reaches it through the server callback. If the OAuth consent screen is in Testing mode, every Google account used must be listed as a test user.
 
 With the auth server running, the example's device integration harness can be run with `bun --cwd examples/AuthExample test:android better-auth --device <adb-serial>` or `bun --cwd examples/AuthExample test:ios better-auth --device <simulator-udid>`.
 
