@@ -4,7 +4,6 @@ import type {
 	ClientStore,
 } from "@better-auth/core";
 import type { Session, User } from "@better-auth/core/db";
-import { safeJSONParse } from "@better-auth/core/utils/json";
 import {
 	parseSetCookieHeader,
 	SECURE_COOKIE_PREFIX,
@@ -101,6 +100,15 @@ async function loadWebBrowser(): Promise<NitroWebBrowserModule> {
 		throw new Error('"nitro-web-browser" does not provide openAuthSessionAsync');
 	}
 	return moduleValue as NitroWebBrowserModule;
+}
+
+function safeJSONParse<T>(value: string | null | undefined): T | null {
+	try {
+		if (value == null) return null;
+		return JSON.parse(value) as T;
+	} catch {
+		return null;
+	}
 }
 
 interface StoredCookie {
