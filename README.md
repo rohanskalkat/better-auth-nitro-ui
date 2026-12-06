@@ -144,13 +144,53 @@ Current limitations:
 - iOS and Android are the intended native targets. Web, desktop, macOS, tvOS, Expo, and React Native runtimes are outside the package scope.
 - Client and server `expoCompatibility` settings must match. A compatibility-mode client can also talk to an unmodified backend using `@better-auth/expo`.
 
+## Examples
+
+The repository contains a runnable Hono server and NitroUI application under `examples/`:
+
+- `examples/server` — Hono server using Better Auth, the `nitro()` server plugin, libsql, and Drizzle ORM. Auth tables persist in a local SQLite database (`file:./auth.db` by default; `DATABASE_URL` can also point at a separately running local libsql/sqld server).
+- `examples/AuthExample` — NitroUI iOS/Android application using `nitroClient()` and the keychain storage adapter.
+
+First install dependencies and build the workspace package once, because the examples consume it through its package entrypoints:
+
+```sh
+bun install
+bun run build
+```
+
+Start the auth server in one terminal:
+
+```sh
+bun run example:server
+```
+
+The server listens on port `8787` and creates/migrates `examples/server/auth.db` automatically. Its schema and generated Drizzle migrations live in `examples/server/src/schema.ts` and `examples/server/drizzle/`. Regenerate migrations after schema changes with:
+
+```sh
+bun --cwd examples/server db:generate
+```
+
+Start the NitroUI dev server in another terminal:
+
+```sh
+bun run example:app
+```
+
+Press `i` or `a` in the NitroUI dev server to build and open the app. The app uses `authexample://` as its redirect scheme. Android emulator traffic targets the host through `10.0.2.2`; iOS simulator traffic uses `127.0.0.1`. For browser-based OAuth on Android or for any physical device, point both the app's `baseURL` in `examples/AuthExample/src/auth.ts` and the server's `BETTER_AUTH_URL` at the development machine's LAN address. Email/password works on the Android emulator through `10.0.2.2` without that change, but the system browser cannot use the emulator loopback address for provider callbacks.
+
+Google sign-in is optional. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `examples/server/.env` before starting the server; without them the email/password flow remains available and the Google button reports that the provider is not configured. `examples/server/.env.example` lists the supported environment variables.
+
+With the auth server running, the example's device integration harness can be run with `bun --cwd examples/AuthExample test:android better-auth --device <adb-serial>` or `bun --cwd examples/AuthExample test:ios better-auth --device <simulator-udid>`.
+
+The NitroUI example uses real keychain storage. Android emulator debug builds can use it directly. iOS simulator keychain access requires a signed application build; unsigned `CODE_SIGNING_ALLOWED=NO` harness-style builds cannot use the data-protection keychain. NitroUI's current text input API also has no secure-entry mode, so the example password field is visible and is intended only for local development credentials.
+
 ## Validation
 
 ```sh
 bun install
+bun run build
 bun run typecheck
 bun run test
-bun run build
 bun run check
 bun run pack:check
 ```

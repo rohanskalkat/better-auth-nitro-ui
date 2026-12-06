@@ -1,0 +1,8 @@
+{
+  "extends": "nitro-ui-cli/tsconfig.json",
+  "include": [
+    "src",
+    "__tests__",
+    "Modules/*/src"
+  ]
+}

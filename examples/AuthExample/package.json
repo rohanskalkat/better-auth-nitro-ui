@@ -1,0 +1,31 @@
+{
+  "name": "authexample",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "postinstall": "nitro-ui prepare",
+    "start": "nitro-ui start",
+    "ios": "nitro-ui ios",
+    "android": "nitro-ui android",
+    "typecheck": "tsc --noEmit",
+    "test:ios": "nitro-ui test --platform ios",
+    "test:android": "nitro-ui test --platform android"
+  },
+  "dependencies": {
+    "better-auth": "1.7.29",
+    "better-auth-nitro-ui": "workspace:*",
+    "nitro-keychain": "0.1.0",
+    "nitro-ui-cli": "0.3.0",
+    "nitro-ui-core": "0.3.0",
+    "nitro-ui-glass": "0.3.0",
+    "nitro-ui-navigation": "0.3.0",
+    "nitro-ui-renderer": "0.3.0",
+    "nitro-web-browser": "0.1.1",
+    "react": "19.3.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.0",
+    "typescript": "7.0.2",
+    "nitro-ui-harness": "0.3.0"
+  }
+}

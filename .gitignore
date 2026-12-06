@@ -33,3 +33,6 @@ Thumbs.db
 # Temp
 .tmp/
 *.local
+
+# Example server database
+examples/server/auth.db*
