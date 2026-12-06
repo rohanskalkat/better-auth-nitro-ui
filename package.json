@@ -81,7 +81,7 @@
     "better-call": "~1.4.5",
     "nitro-ui-core": ">=0.3.0",
     "nitro-web-browser": ">=0.1.1",
-    "nitro-keychain": ">=0.0"
+    "nitro-keychain": ">=0.1.0"
   },
   "peerDependenciesMeta": {
     "nitro-ui-core": {
@@ -106,6 +106,6 @@
     "tsdown": "^0.23.8",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2",
-    "nitro-keychain": "0.0"
+    "nitro-keychain": "0.1.0"
   }
 }
