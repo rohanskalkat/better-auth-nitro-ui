@@ -5,8 +5,62 @@ import {
 } from 'nitro-keychain'
 import type { NitroAuthStorage } from '../storage'
 
+export type KeychainAccessible =
+  | 'AccessibleWhenUnlocked'
+  | 'AccessibleAfterFirstUnlock'
+  | 'AccessibleAlways'
+  | 'AccessibleWhenPasscodeSetThisDeviceOnly'
+  | 'AccessibleWhenUnlockedThisDeviceOnly'
+  | 'AccessibleAfterFirstUnlockThisDeviceOnly'
+
+export type KeychainAccessControl =
+  | 'UserPresence'
+  | 'BiometryAny'
+  | 'BiometryCurrentSet'
+  | 'DevicePasscode'
+  | 'ApplicationPassword'
+  | 'BiometryAnyOrDevicePasscode'
+  | 'BiometryCurrentSetOrDevicePasscode'
+
+export type KeychainAuthenticationType =
+  | 'AuthenticationWithBiometricsDevicePasscode'
+  | 'AuthenticationWithBiometrics'
+
+export type KeychainSecurityLevel =
+  | 'SECURE_SOFTWARE'
+  | 'SECURE_HARDWARE'
+  | 'ANY'
+
+export type KeychainStorageType =
+  | 'KeystoreAESCBC'
+  | 'KeystoreAESGCM_NoAuth'
+  | 'KeystoreAESGCM'
+  | 'KeystoreRSAECB'
+
+export interface KeychainAuthenticationPrompt {
+  title?: string
+  subtitle?: string
+  description?: string
+  cancel?: string
+}
+
 export interface KeychainStorageAdapterOptions {
-  [key: string]: unknown
+  /** When the keychain item is accessible (iOS). */
+  accessible?: KeychainAccessible
+  /** Access control policy required before reading the item. */
+  accessControl?: KeychainAccessControl
+  /** Authentication type used for access-control policy checks. */
+  authenticationType?: KeychainAuthenticationType
+  /** Authentication prompt configuration. */
+  authenticationPrompt?: KeychainAuthenticationPrompt
+  /** Keychain access group for shared items (iOS). */
+  accessGroup?: string
+  /** Whether to synchronize items to iCloud (iOS). */
+  cloudSync?: boolean
+  /** Minimum required Keystore security level (Android). */
+  securityLevel?: KeychainSecurityLevel
+  /** Explicit cryptographic storage implementation (Android). */
+  storage?: KeychainStorageType
 
   /**
    * Prefix used when translating Better Auth storage keys into keychain

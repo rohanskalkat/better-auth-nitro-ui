@@ -63,8 +63,38 @@ export interface NitroClientOptions {
 	webBrowserOptions?: NitroWebBrowserOptions | undefined;
 }
 
+export type NitroWebBrowserPresentationStyle =
+	| "fullScreen"
+	| "pageSheet"
+	| "formSheet"
+	| "currentContext"
+	| "overFullScreen"
+	| "overCurrentContext"
+	| "popover"
+	| "automatic";
+
+/**
+ * Options passed through to nitro-web-browser's openAuthSessionAsync.
+ */
 export interface NitroWebBrowserOptions {
-	[key: string]: unknown;
+	toolbarColor?: string | undefined;
+	browserPackage?: string | undefined;
+	enableBarCollapsing?: boolean | undefined;
+	secondaryToolbarColor?: string | undefined;
+	showTitle?: boolean | undefined;
+	enableDefaultShareMenuItem?: boolean | undefined;
+	showInRecents?: boolean | undefined;
+	createTask?: boolean | undefined;
+	useProxyActivity?: boolean | undefined;
+	controlsColor?: string | undefined;
+	dismissButtonStyle?: "done" | "close" | "cancel" | undefined;
+	readerMode?: boolean | undefined;
+	presentationStyle?: NitroWebBrowserPresentationStyle | undefined;
+	windowName?: string | undefined;
+	windowFeatures?: string | Record<string, number | boolean | string> | undefined;
+	additionalHeaderFields?: Record<string, string> | undefined;
+	preferEphemeralSession?: boolean | undefined;
+	preferUniversalLinks?: boolean | undefined;
 }
 
 export interface NitroAuthSessionResult {
