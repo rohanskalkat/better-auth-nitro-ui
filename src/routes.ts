@@ -32,6 +32,12 @@ function getProviderAuthorizationOrigin(
     .then((providerURL) => providerURL.origin)
     .catch(() => null)
   providerOrigins.set(provider, origin)
+  // A null resolution means a transient failure (for example the adapter was
+  // momentarily unavailable); caching it would wedge the provider for the
+  // process lifetime, so evict it and let the next request retry.
+  void origin.then((value) => {
+    if (value === null) providerOrigins.delete(provider)
+  })
   return origin
 }
 

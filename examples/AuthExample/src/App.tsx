@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { isLiquidGlassSupported, LiquidGlassView } from 'nitro-ui-glass'
 import {
   TapGestureRecognizer,
@@ -31,13 +31,17 @@ function useAccent() {
 }
 
 function useTap(onPress: () => void, disabled = false) {
+  // Keep one native recognizer per mount: onPress/disabled change every render,
+  // so depending on them would allocate a new TapGestureRecognizer per keystroke.
+  const latest = useRef({ onPress, disabled })
+  latest.current = { onPress, disabled }
   return useMemo(() => {
     const gesture = new TapGestureRecognizer()
     gesture.onTap = () => {
-      if (!disabled) onPress()
+      if (!latest.current.disabled) latest.current.onPress()
     }
     return [gesture]
-  }, [disabled, onPress])
+  }, [])
 }
 
 function CapsuleButton(props: {
@@ -234,7 +238,7 @@ function AuthScreen() {
         </Text>
       </View>
       <View layout={{ alignSelf: 'stretch', gap: 14 }}>
-        <FieldGroup key={mode}>{fields}</FieldGroup>
+        <FieldGroup>{fields}</FieldGroup>
         <CapsuleButton
           title={pending ? 'Working…' : mode === 'sign-up' ? 'Create account' : 'Sign in'}
           onPress={submit}

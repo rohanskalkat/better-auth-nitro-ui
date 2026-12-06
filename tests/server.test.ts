@@ -207,9 +207,10 @@ describe('nitro deep-link cookie injection', () => {
         onError(context) {
           redirectHandled = true
           const location = context.response.headers.get('location')
-          if (location?.startsWith('nitroexample:')) {
-            expect(new URL(location).searchParams.get('cookie')).toBeNull()
+          if (!location?.startsWith('nitroexample:')) {
+            throw new Error(`unexpected redirect location: ${location}`)
           }
+          expect(new URL(location).searchParams.get('cookie')).toBeNull()
         },
       },
     })

@@ -177,3 +177,95 @@ describe('keychain adapter', () => {
     await expect(storage.getItem('key')).rejects.toThrow('keychain unavailable')
   })
 })
+
+describe('managed storage degradation', () => {
+  function flakyStorage() {
+    const backing = memoryStorage()
+    const flags = { read: false, write: false }
+    return {
+      flags,
+      values: backing.values,
+      async getItem(key: string) {
+        if (flags.read) throw new Error('store unavailable')
+        return backing.getItem(key)
+      },
+      async setItem(key: string, value: string) {
+        if (flags.write) throw new Error('store unavailable')
+        return backing.setItem(key, value)
+      },
+      async removeItem(key: string) {
+        if (flags.write) throw new Error('store unavailable')
+        return backing.removeItem(key)
+      },
+    }
+  }
+
+  it('degrades read failures to a cache miss instead of rejecting', async () => {
+    const backing = flakyStorage()
+    backing.flags.read = true
+    const storage = createManagedStorage(backing)
+    await expect(storage.getItem('degrade-read')).resolves.toBeNull()
+  })
+
+  it('degrades write failures to a no-op instead of rejecting', async () => {
+    const backing = flakyStorage()
+    backing.flags.write = true
+    const storage = createManagedStorage(backing)
+    await expect(storage.setItem('degrade-write', 'value')).resolves.toBeUndefined()
+    expect(backing.values.has('degrade-write')).toBe(false)
+  })
+
+  it('recovers once the backing store recovers instead of wedging the queue', async () => {
+    const backing = flakyStorage()
+    backing.flags.write = true
+    const storage = createManagedStorage(backing)
+    await storage.setItem('degrade-recover', 'value')
+    expect(backing.values.has('degrade-recover')).toBe(false)
+    backing.flags.write = false
+    await storage.setItem('degrade-recover', 'value')
+    expect(await storage.getItem('degrade-recover')).toBe('value')
+  })
+
+  it('degrades updateItem failures to null and keeps serving the key', async () => {
+    const backing = flakyStorage()
+    backing.flags.write = true
+    const storage = createManagedStorage(backing)
+    await expect(storage.updateItem('degrade-update', () => 'next')).resolves.toBeNull()
+    backing.flags.write = false
+    const update = await storage.updateItem('degrade-update', () => 'next')
+    expect(update?.value).toBe('next')
+  })
+
+  it('logs each degradation error only once per key', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const backing = flakyStorage()
+      backing.flags.read = true
+      const storage = createManagedStorage(backing)
+      await storage.getItem('degrade-dedup')
+      await storage.getItem('degrade-dedup')
+      const keyErrors = spy.mock.calls.filter(([message]) =>
+        typeof message === 'string' && message.includes('degrade-dedup'),
+      )
+      expect(keyErrors).toHaveLength(1)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it('skips multi-chunk writes entirely when the pre-read fails', async () => {
+    const backing = flakyStorage()
+    backing.flags.read = true
+    const storage = createManagedStorage(backing)
+    await storage.setItem('degrade-big', 'x'.repeat(4000))
+    expect(backing.values.size).toBe(0)
+  })
+
+  it('still writes single-chunk values with a null base when the pre-read fails', async () => {
+    const backing = flakyStorage()
+    backing.flags.read = true
+    const storage = createManagedStorage(backing)
+    await storage.setItem('degrade-small', 'value')
+    expect(backing.values.get('degrade-small')).toBe('value')
+  })
+})

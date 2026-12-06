@@ -384,7 +384,7 @@ export const nitroClient = (opts: NitroClientOptions) => {
 	const cookieName = `${storagePrefix}_cookie`;
 	const localCacheName = `${storagePrefix}_session_data`;
 	const storage = createManagedStorage(opts.storage);
-	const cookiePrefix = opts?.cookiePrefix || "better-auth";
+	const cookiePrefix = opts?.cookiePrefix ?? "better-auth";
 	const expoCompatibility = opts?.expoCompatibility ?? false;
 	const nativeOriginHeader = expoCompatibility ? "expo-origin" : "nitro-origin";
 	const authorizationProxyPath = expoCompatibility
@@ -441,8 +441,7 @@ export const nitroClient = (opts: NitroClientOptions) => {
 		await storage.setItem(localCacheName, "{}");
 	};
 
-	const scheme = opts.scheme;
-	const nativeScheme = scheme;
+	const nativeScheme = opts.scheme;
 
 	if (!nativeScheme) {
 		throw new Error(
@@ -513,15 +512,22 @@ export const nitroClient = (opts: NitroClientOptions) => {
 						const isSignInRequest =
 							pathname.endsWith("/sign-in") || pathname.includes("/sign-in/");
 						const isLinkSocialRequest = pathname.endsWith("/link-social");
+						const requestBody = context.request?.body;
+						const isIdTokenRequest =
+							typeof requestBody === "string" &&
+							requestBody.includes("idToken");
 						if (
 							context.data?.redirect &&
 							(isSignInRequest || isLinkSocialRequest) &&
-							!context.request?.body.includes("idToken") // id token is used for silent sign-in
+							!isIdTokenRequest // id token is used for silent sign-in
 						) {
-							const callbackURL = JSON.parse(context.request.body)?.callbackURL;
-							const to = callbackURL;
+							const callbackURL =
+								typeof requestBody === "string"
+									? safeJSONParse<{ callbackURL?: string | undefined }>(requestBody)
+										?.callbackURL
+									: undefined;
 							const signInURL = context.data?.url;
-							if (!signInURL || !to) return;
+							if (!signInURL || !callbackURL) return;
 							const Browser = await loadWebBrowser();
 							try {
 								Browser.dismissAuthSession?.();
@@ -543,7 +549,7 @@ export const nitroClient = (opts: NitroClientOptions) => {
 							const proxyURL = `${context.request.baseURL}${authorizationProxyPath}?${params.toString()}`;
 							const result = await Browser.openAuthSessionAsync(
 								proxyURL,
-								to,
+								callbackURL,
 								opts?.webBrowserOptions,
 							);
 							if (result.type !== "success" || !result.url) return;
@@ -562,12 +568,6 @@ export const nitroClient = (opts: NitroClientOptions) => {
 					},
 				},
 				async init(url, options) {
-					if (!nativeScheme) {
-						return {
-							url,
-							options: options as ClientFetchOption,
-						};
-					}
 					const { pathname } = new URL(url, options?.baseURL);
 					if (pathname.endsWith("/get-session")) {
 						await hydrateSessionCache();
@@ -602,22 +602,14 @@ export const nitroClient = (opts: NitroClientOptions) => {
 							[nativeOriginHeader]: getOrigin(nativeScheme),
 							"x-skip-oauth-proxy": "true",
 						};
-						if (options.body?.callbackURL) {
-							if (options.body.callbackURL.startsWith("/")) {
-								const url = createURL(options.body.callbackURL, nativeScheme);
-								options.body.callbackURL = url;
-							}
-						}
-						if (options.body?.newUserCallbackURL) {
-							if (options.body.newUserCallbackURL.startsWith("/")) {
-								const url = createURL(options.body.newUserCallbackURL, nativeScheme);
-								options.body.newUserCallbackURL = url;
-							}
-						}
-						if (options.body?.errorCallbackURL) {
-							if (options.body.errorCallbackURL.startsWith("/")) {
-								const url = createURL(options.body.errorCallbackURL, nativeScheme);
-								options.body.errorCallbackURL = url;
+						for (const key of [
+							"callbackURL",
+							"newUserCallbackURL",
+							"errorCallbackURL",
+						] as const) {
+							const value = options.body?.[key];
+							if (typeof value === "string" && value.startsWith("/")) {
+								options.body[key] = createURL(value, nativeScheme);
 							}
 						}
 						if (pathname.endsWith("/sign-out")) {
