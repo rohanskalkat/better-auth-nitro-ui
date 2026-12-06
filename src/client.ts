@@ -51,13 +51,17 @@ export interface NitroClientOptions {
 	 * browser session:
 	 *
 	 * ```ts
-	 * const client = createClient({
-	 *   expo: {
-	 *     webBrowserOptions: {
-	 *       preferEphemeralSession: true,
-	 *     },
-	 *   },
-	 * });
+	 * const client = createAuthClient({
+	 *   plugins: [
+	 *     nitroClient({
+	 *       scheme: 'myapp',
+	 *       storage,
+	 *       webBrowserOptions: {
+	 *         preferEphemeralSession: true,
+	 *       },
+	 *     }),
+	 *   ],
+	 * })
 	 * ```
 	 */
 	webBrowserOptions?: NitroWebBrowserOptions | undefined;
