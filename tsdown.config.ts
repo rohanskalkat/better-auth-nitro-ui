@@ -5,6 +5,7 @@ export default defineConfig({
     index: 'src/index.ts',
     client: 'src/client.ts',
     'plugins/index': 'src/plugins/index.ts',
+    'adapters/keychain': 'src/adapters/keychain.ts',
   },
   format: ['esm'],
   platform: 'neutral',

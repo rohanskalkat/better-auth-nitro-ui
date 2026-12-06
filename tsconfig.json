@@ -21,8 +21,12 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "skipLibCheck": true,
-    "types": ["node"]
+    "types": ["node"],
+    "paths": {
+      "nitro-keychain": ["./types/nitro-keychain.ts"],
+      "nitro-web-browser": ["./types/nitro-web-browser.ts"]
+    }
   },
-  "include": ["src/**/*", "tests/**/*", "tsdown.config.ts", "vitest.config.ts"],
+  "include": ["src/**/*", "tests/**/*", "types/**/*", "tsdown.config.ts", "vitest.config.ts"],
   "exclude": ["node_modules", "dist"]
 }

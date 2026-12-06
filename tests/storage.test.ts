@@ -1,0 +1,99 @@
+import { describe, expect, it, vi } from 'vitest'
+
+const keychainFake = vi.hoisted(() => {
+  const values = new Map<string, { username: string; password: string }>()
+  return {
+    values,
+    getGenericPassword: vi.fn(async (options?: { service?: string }) => {
+      const service = options?.service ?? ''
+      const value = values.get(service)
+      return value ? { service, ...value } : false
+    }),
+    setGenericPassword: vi.fn(async (username: string, password: string, options?: { service?: string }) => {
+      const service = options?.service ?? ''
+      values.set(service, { username, password })
+      return { service }
+    }),
+    resetGenericPassword: vi.fn(async (options?: { service?: string }) => {
+      return values.delete(options?.service ?? '')
+    }),
+  }
+})
+
+vi.mock('nitro-keychain', () => keychainFake)
+
+import { createKeychainStorage } from '../src/adapters/keychain'
+import { createManagedStorage, normalizeCookieName } from '../src/storage'
+
+function memoryStorage() {
+  const values = new Map<string, string>()
+  return {
+    values,
+    async getItem(key: string) {
+      return values.get(key) ?? null
+    },
+    async setItem(key: string, value: string) {
+      if (value === '') values.delete(key)
+      else values.set(key, value)
+    },
+    async removeItem(key: string) {
+      values.delete(key)
+    },
+  }
+}
+
+describe('storage contract and managed storage', () => {
+  it('normalizes cookie names for native stores', () => {
+    expect(normalizeCookieName('better-auth:session_token')).toBe('better-auth_session_token')
+  })
+
+  it('round-trips ordinary values', async () => {
+    const backing = memoryStorage()
+    const storage = createManagedStorage(backing)
+    await storage.setItem('cookie', 'value')
+    expect(await storage.getItem('cookie')).toBe('value')
+  })
+
+  it('round-trips chunked unicode values', async () => {
+    const backing = memoryStorage()
+    const storage = createManagedStorage(backing)
+    const value = 'é🚀'.repeat(1000)
+    await storage.setItem('cookie', value)
+    expect(await storage.getItem('cookie')).toBe(value)
+    expect(backing.values.get('cookie')).toContain('\u0001ba-chunks:')
+  })
+
+  it('serializes updates for the same key', async () => {
+    const backing = memoryStorage()
+    const storage = createManagedStorage(backing)
+    await storage.setItem('counter', '0')
+    await Promise.all(
+      Array.from({ length: 20 }, () =>
+        storage.updateItem('counter', (current) => String(Number(current ?? '0') + 1)),
+      ),
+    )
+    expect(await storage.getItem('counter')).toBe('20')
+  })
+})
+
+describe('keychain adapter', () => {
+  it('stores Better Auth values as credential passwords', async () => {
+    keychainFake.values.clear()
+    const storage = createKeychainStorage()
+    await storage.setItem('better-auth_cookie', 'secret')
+    expect(await storage.getItem('better-auth_cookie')).toBe('secret')
+    const key = 'better-auth-nitro-ui.better-auth_cookie'
+    expect(keychainFake.values.get(key)).toEqual({
+      username: 'better-auth',
+      password: 'secret',
+    })
+  })
+
+  it('treats empty writes as deletion', async () => {
+    keychainFake.values.clear()
+    const storage = createKeychainStorage()
+    await storage.setItem('key', 'secret')
+    await storage.setItem('key', '')
+    expect(await storage.getItem('key')).toBeNull()
+  })
+})
