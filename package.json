@@ -38,10 +38,6 @@
       "types": "./dist/client.d.ts",
       "default": "./dist/client.js"
     },
-    "./plugins": {
-      "types": "./dist/plugins/index.d.ts",
-      "default": "./dist/plugins/index.js"
-    },
     "./package.json": "./package.json",
     "./adapters/keychain": {
       "types": "./dist/adapters/keychain.d.ts",
@@ -79,14 +75,10 @@
     "@better-auth/core": "^1.7.29",
     "better-auth": "^1.7.29",
     "better-call": "~1.4.5",
-    "nitro-ui-core": ">=0.3.0",
     "nitro-web-browser": ">=0.1.1",
     "nitro-keychain": ">=0.1.0"
   },
   "peerDependenciesMeta": {
-    "nitro-ui-core": {
-      "optional": true
-    },
     "nitro-web-browser": {
       "optional": true
     },
@@ -102,7 +94,6 @@
     "better-auth": "1.7.29",
     "better-call": "1.4.6",
     "nitro-keychain": "0.1.0",
-    "nitro-ui-core": "0.3.0",
     "nitro-web-browser": "0.1.1",
     "publint": "^0.3.25",
     "tsdown": "^0.23.8",

@@ -1,7 +1,11 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "lib": ["ES2023"],
+    "lib": [
+      "ES2023",
+      "DOM",
+      "DOM.Iterable"
+    ],
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "moduleDetection": "force",
@@ -21,12 +25,27 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "skipLibCheck": true,
-    "types": ["node"],
+    "types": [
+      "node"
+    ],
     "paths": {
-      "nitro-keychain": ["./types/nitro-keychain.ts"],
-      "nitro-web-browser": ["./types/nitro-web-browser.ts"]
+      "nitro-keychain": [
+        "./types/nitro-keychain.ts"
+      ],
+      "nitro-web-browser": [
+        "./types/nitro-web-browser.ts"
+      ]
     }
   },
-  "include": ["src/**/*", "tests/**/*", "types/**/*", "tsdown.config.ts", "vitest.config.ts"],
-  "exclude": ["node_modules", "dist"]
+  "include": [
+    "src/**/*",
+    "tests/**/*",
+    "types/**/*",
+    "tsdown.config.ts",
+    "vitest.config.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist"
+  ]
 }
