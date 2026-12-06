@@ -329,7 +329,18 @@ export interface ManagedNitroAuthStorage {
 export function createManagedStorage(storage: NitroAuthStorage): ManagedNitroAuthStorage {
   const getItem = (name: string) => {
     const key = normalizeCookieName(name)
-    return enqueue(getState(storage, key), () => readStoredValue(storage, key))
+    return enqueue(getState(storage, key), async () => {
+      try {
+        return await readStoredValue(storage, key)
+      } catch (error) {
+        // Storage is a persistence layer: a read failure (for example the
+        // keychain being unavailable on an unsigned simulator build) must not
+        // wedge the auth client. Degrade to a cache miss so sessions still
+        // work ephemerally, matching how write failures already degrade.
+        logStorageError(`failed to read "${key}" from storage`, error)
+        return null
+      }
+    })
   }
 
   const writeValue = async (

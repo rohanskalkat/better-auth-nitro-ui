@@ -22,3 +22,14 @@ if (processLike !== undefined && (typeof processLike.env !== 'object' || process
 	const fallback = typeof processLike.env === 'string' ? processLike.env : 'development'
 	processLike.env = { NODE_ENV: fallback }
 }
+
+// Better Auth's client treats environments without a `window` global as
+// server-side: the session atom never fires its initial fetch, so useSession
+// is stuck in isPending forever. NitroUI is a client runtime, so provide the
+// same `window` alias React Native does. Every other `window` usage in the
+// client is defensive: without `location`, `addEventListener`, or `document`,
+// the redirect plugin and the focus/online/broadcast managers stay inert.
+const globalScope = globalThis as { window?: unknown }
+if (typeof globalScope.window === 'undefined') {
+	globalScope.window = globalThis
+}
