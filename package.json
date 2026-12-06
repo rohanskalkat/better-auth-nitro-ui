@@ -97,15 +97,16 @@
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.5",
     "@better-auth/core": "1.7.29",
+    "@better-auth/expo": "1.7.29",
     "@types/node": "^26.6.11",
     "better-auth": "1.7.29",
     "better-call": "1.4.6",
+    "nitro-keychain": "0.1.0",
     "nitro-ui-core": "0.3.0",
     "nitro-web-browser": "0.1.1",
     "publint": "^0.3.25",
     "tsdown": "^0.23.8",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.2",
-    "nitro-keychain": "0.1.0"
+    "vitest": "^5.1.2"
   }
 }

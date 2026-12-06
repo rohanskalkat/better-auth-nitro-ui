@@ -1,3 +1,4 @@
+import { expo } from '@better-auth/expo'
 import { getTestInstance } from 'better-auth/test'
 import { describe, expect, it, vi } from 'vitest'
 import { getCookie, getSetCookie, hasBetterAuthCookies, nitroClient } from '../src/client'
@@ -216,5 +217,35 @@ describe('nitro client plugin', () => {
       'nitro-origin': 'nitroexample://',
       'x-skip-oauth-proxy': 'true',
     })
+  })
+
+  it('interoperates with the upstream Expo server plugin in compatibility mode', async () => {
+    const backing = memoryStorage()
+    const { client, testUser } = await getTestInstance(
+      {
+        emailAndPassword: { enabled: true },
+        plugins: [expo()],
+        trustedOrigins: ['nitroexample://'],
+      },
+      {
+        clientOptions: {
+          plugins: [
+            nitroClient({
+              scheme: 'nitroexample',
+              storage: backing,
+              expoCompatibility: true,
+            }),
+          ],
+        },
+      },
+    )
+
+    const result = await client.signIn.email({
+      email: testUser.email,
+      password: testUser.password,
+    })
+    expect(result.error).toBeNull()
+    const session = await client.getSession()
+    expect(session.data?.user.email).toBe(testUser.email)
   })
 })
