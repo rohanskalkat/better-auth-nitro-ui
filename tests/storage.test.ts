@@ -63,6 +63,46 @@ describe('storage contract and managed storage', () => {
     expect(backing.values.get('cookie')).toContain('\u0001ba-chunks:')
   })
 
+
+  it('reads legacy unslotted chunk values', async () => {
+    const backing = memoryStorage()
+    const value = 'x'.repeat(2000)
+    backing.values.set('cookie', '\u0001ba-chunks:2')
+    backing.values.set('cookie.0', value.slice(0, 1800))
+    backing.values.set('cookie.1', value.slice(1800))
+    const storage = createManagedStorage(backing)
+    expect(await storage.getItem('cookie')).toBe(value)
+  })
+
+  it('uses slotted chunks and removes obsolete chunks when shrinking', async () => {
+    const backing = memoryStorage()
+    const storage = createManagedStorage(backing)
+    const large = 'x'.repeat(2000)
+    await storage.setItem('cookie', large)
+    expect(await storage.getItem('cookie')).toBe(large)
+    expect(backing.values.get('cookie')).toMatch(/^\u0001ba-chunks:2:0$/)
+    expect(backing.values.has('cookie.0.0')).toBe(true)
+
+    await storage.setItem('cookie', 'small')
+    expect(await storage.getItem('cookie')).toBe('small')
+    expect(backing.values.get('cookie')).toBe('small')
+    expect(backing.values.has('cookie.0.0')).toBe(false)
+    expect(backing.values.has('cookie.0.1')).toBe(false)
+  })
+
+  it('falls back to the previous complete chunk slot after an interrupted write', async () => {
+    const backing = memoryStorage()
+    const storage = createManagedStorage(backing)
+    const first = 'a'.repeat(2000)
+    const second = 'b'.repeat(2000)
+    await storage.setItem('cookie', first)
+    await storage.setItem('cookie', second)
+    expect(backing.values.get('cookie')).toBe('\u0001ba-chunks:2:1:2')
+
+    backing.values.delete('cookie.1.0')
+    expect(await storage.getItem('cookie')).toBe(first)
+  })
+
   it('serializes updates for the same key', async () => {
     const backing = memoryStorage()
     const storage = createManagedStorage(backing)

@@ -18,9 +18,12 @@ export function normalizeCookieName(name: string) {
   return name.replace(/:/g, '_')
 }
 
+/**
+ * UTF-8 byte budget per stored chunk. Some native stores reject large values,
+ * so larger strings are split across keys.
+ */
 const STORAGE_VALUE_LIMIT = 1800
 const MAX_STORAGE_CHUNKS = 100
-const CHUNK_MARKER = '\u0001ba-chunks:'
 
 function utf8Length(character: string) {
   const codePoint = character.codePointAt(0) ?? 0
@@ -49,24 +52,187 @@ export function splitStorageValue(value: string) {
   return chunks
 }
 
-function parseChunkCount(value: string) {
+/**
+ * Marks a base key whose value is split across multiple storage keys. Legacy
+ * markers contain only the chunk count. Current markers also identify the
+ * active slot and retain the previous slot's chunk count for recovery.
+ */
+const CHUNK_MARKER = '\u0001ba-chunks:'
+
+type ChunkSlot = 0 | 1
+const CHUNK_SLOTS = [null, 0, 1] as const
+
+interface ChunkMarker {
+  count: number
+  slot: ChunkSlot | null
+  fallbackCount: number | null
+}
+
+function parseChunkCount(value: string | undefined): number | null {
+  if (value === undefined) return null
   const count = Number(value)
-  return Number.isInteger(count) && count >= 1 && count <= MAX_STORAGE_CHUNKS
-    ? count
+  if (!Number.isInteger(count) || count < 1 || count > MAX_STORAGE_CHUNKS) {
+    return null
+  }
+  return count
+}
+
+function parseChunkMarker(baseValue: string): ChunkMarker | null {
+  const parts = baseValue.slice(CHUNK_MARKER.length).split(':')
+  if (parts.length > 3) return null
+  const [countValue, slotValue, fallbackCountValue] = parts
+  const count = parseChunkCount(countValue)
+  if (count === null) return null
+  if (slotValue === undefined) {
+    return fallbackCountValue === undefined
+      ? { count, slot: null, fallbackCount: null }
+      : null
+  }
+  if (slotValue !== '0' && slotValue !== '1') return null
+  const fallbackCount = parseChunkCount(fallbackCountValue)
+  if (fallbackCountValue !== undefined && fallbackCount === null) return null
+  return {
+    count,
+    slot: slotValue === '0' ? 0 : 1,
+    fallbackCount,
+  }
+}
+
+function getChunkKey(key: string, marker: ChunkMarker, index: number) {
+  return marker.slot === null
+    ? `${key}.${index}`
+    : `${key}.${marker.slot}.${index}`
+}
+
+function getOtherSlot(slot: ChunkSlot): ChunkSlot {
+  return slot === 0 ? 1 : 0
+}
+
+function serializeChunkMarker(marker: ChunkMarker) {
+  if (marker.slot === null) return `${CHUNK_MARKER}${marker.count}`
+  const fallback = marker.fallbackCount === null ? '' : `:${marker.fallbackCount}`
+  return `${CHUNK_MARKER}${marker.count}:${marker.slot}${fallback}`
+}
+
+async function readChunks(
+  storage: NitroAuthStorage,
+  key: string,
+  marker: ChunkMarker,
+): Promise<string | null> {
+  let value = ''
+  for (let index = 0; index < marker.count; index++) {
+    const chunk = await storage.getItem(getChunkKey(key, marker, index))
+    if (!chunk) return null
+    value += chunk
+  }
+  return value
+}
+
+async function readStoredValueWithBase(
+  storage: NitroAuthStorage,
+  key: string,
+  baseValue: string | null,
+): Promise<string | null> {
+  if (baseValue == null || !baseValue.startsWith(CHUNK_MARKER)) return baseValue
+  const marker = parseChunkMarker(baseValue)
+  if (!marker) return null
+  const value = await readChunks(storage, key, marker)
+  if (value !== null || marker.slot === null || marker.fallbackCount === null) {
+    return value
+  }
+  // A multi-chunk write can be interrupted after some chunks in the new slot
+  // are written but before the new marker is published. If the partially
+  // written slot has already been published by a later interrupted write, use
+  // the retained previous slot as a fallback.
+  return readChunks(storage, key, {
+    count: marker.fallbackCount,
+    slot: getOtherSlot(marker.slot),
+    fallbackCount: null,
+  })
+}
+
+async function readStoredValue(
+  storage: NitroAuthStorage,
+  key: string,
+): Promise<string | null> {
+  return readStoredValueWithBase(storage, key, await storage.getItem(key))
+}
+
+interface ChunkCleanupRange {
+  prefix: string
+  start: number
+  end: number
+}
+
+function getStorageWritePlan(
+  key: string,
+  value: string,
+  currentBaseValue: string | null,
+): { writes: [key: string, value: string][]; cleanup: ChunkCleanupRange[] } {
+  const currentMarker = currentBaseValue?.startsWith(CHUNK_MARKER)
+    ? parseChunkMarker(currentBaseValue)
     : null
+  const chunks = splitStorageValue(value)
+  if (chunks.length === 1) {
+    return {
+      writes: [[key, value]],
+      cleanup: getUnusedChunkRanges(key, currentMarker, null),
+    }
+  }
+
+  const count = chunks.length
+  if (count > MAX_STORAGE_CHUNKS) {
+    throw new Error(
+      `Storage value requires ${count} chunks, exceeding the limit of ${MAX_STORAGE_CHUNKS}`,
+    )
+  }
+  const slot: ChunkSlot = currentMarker?.slot === 0 ? 1 : 0
+  const marker: ChunkMarker = {
+    count,
+    slot,
+    fallbackCount: currentMarker?.slot == null ? null : currentMarker.count,
+  }
+  const writes: [string, string][] = []
+  if (currentMarker?.slot != null && currentMarker.fallbackCount !== null) {
+    // The fallback slot becomes the next write target. Stop readers from using
+    // it until the new value is complete.
+    writes.push([
+      key,
+      serializeChunkMarker({ ...currentMarker, fallbackCount: null }),
+    ])
+  }
+  for (const [index, chunk] of chunks.entries()) {
+    writes.push([getChunkKey(key, marker, index), chunk])
+  }
+  writes.push([key, serializeChunkMarker(marker)])
+  return { writes, cleanup: getUnusedChunkRanges(key, currentMarker, marker) }
 }
 
-function parseChunkMarker(value: string) {
-  if (!value.startsWith(CHUNK_MARKER)) return null
-  const count = parseChunkCount(value.slice(CHUNK_MARKER.length))
-  return count === null ? null : count
+function getSlotChunkCount(marker: ChunkMarker | null, slot: ChunkSlot | null) {
+  if (!marker) return 0
+  if (marker.slot === slot) return marker.count
+  if (marker.slot === null || slot === null) return 0
+  return marker.fallbackCount ?? 0
 }
 
-interface KeyState {
+function getUnusedChunkRanges(
+  key: string,
+  previousMarker: ChunkMarker | null,
+  marker: ChunkMarker | null,
+): ChunkCleanupRange[] {
+  return CHUNK_SLOTS.map((slot) => ({
+    prefix: slot === null ? key : `${key}.${slot}`,
+    start: getSlotChunkCount(marker, slot),
+    end: getSlotChunkCount(previousMarker, slot),
+  }))
+}
+
+interface StorageKeyState {
   pending: Promise<unknown> | null
+  cleanupComplete: boolean
 }
 
-const storageStates = new WeakMap<NitroAuthStorage, Map<string, KeyState>>()
+const storageStates = new WeakMap<NitroAuthStorage, Map<string, StorageKeyState>>()
 
 function getState(storage: NitroAuthStorage, key: string) {
   let states = storageStates.get(storage)
@@ -76,14 +242,14 @@ function getState(storage: NitroAuthStorage, key: string) {
   }
   let state = states.get(key)
   if (!state) {
-    state = { pending: null }
+    state = { pending: null, cleanupComplete: false }
     states.set(key, state)
   }
   return state
 }
 
 function enqueue<Result>(
-  state: KeyState,
+  state: StorageKeyState,
   operation: () => Promise<Result>,
 ): Promise<Result> {
   const previous = state.pending ?? Promise.resolve()
@@ -106,53 +272,44 @@ async function removeStoredKey(storage: NitroAuthStorage, key: string) {
   }
 }
 
-async function readStoredValue(
-  storage: NitroAuthStorage,
-  key: string,
-): Promise<string | null> {
-  const baseValue = await storage.getItem(key)
-  if (baseValue == null) return null
-  const count = parseChunkMarker(baseValue)
-  if (count === null) return baseValue
-  let value = ''
-  for (let index = 0; index < count; index++) {
-    const chunk = await storage.getItem(`${key}.${index}`)
-    if (!chunk) return null
-    value += chunk
-  }
-  return value
+function logStorageError(message: string, error: unknown) {
+  console.error(`[better-auth-nitro-ui] ${message}`, error)
 }
 
 async function writeStoredValue(
   storage: NitroAuthStorage,
   key: string,
   value: string,
+  currentBaseValue: string | null,
 ) {
-  const chunks = splitStorageValue(value)
-  if (chunks.length > MAX_STORAGE_CHUNKS) {
-    throw new Error(
-      `Storage value requires ${chunks.length} chunks, exceeding the limit of ${MAX_STORAGE_CHUNKS}`,
-    )
+  const state = getState(storage, key)
+  const { writes, cleanup } = getStorageWritePlan(key, value, currentBaseValue)
+  for (const [writeKey, writeValue] of writes) {
+    await storage.setItem(writeKey, writeValue)
   }
 
-  if (chunks.length === 1) {
-    await storage.setItem(key, value)
-  } else {
-    // Write data chunks before publishing the marker so readers never treat a
-    // partial write as a complete value.
-    for (const [index, chunk] of chunks.entries()) {
-      await storage.setItem(`${key}.${index}`, chunk)
+  try {
+    const scanContiguousOrphans = !state.cleanupComplete
+    for (const { prefix, start, end } of cleanup) {
+      if (scanContiguousOrphans) {
+        const orphanStart = Math.max(start, end)
+        let orphanEnd = orphanStart
+        for (; orphanEnd < MAX_STORAGE_CHUNKS; orphanEnd++) {
+          const chunk = await storage.getItem(`${prefix}.${orphanEnd}`)
+          if (!chunk) break
+        }
+        for (let index = orphanEnd - 1; index >= orphanStart; index--) {
+          await removeStoredKey(storage, `${prefix}.${index}`)
+        }
+      }
+      for (let index = end - 1; index >= start; index--) {
+        await removeStoredKey(storage, `${prefix}.${index}`)
+      }
     }
-    await storage.setItem(key, `${CHUNK_MARKER}${chunks.length}`)
-  }
-
-  // Remove contiguous chunks left by earlier larger values. Tombstones are
-  // intentional for stores without an explicit removal primitive.
-  for (let index = chunks.length === 1 ? 0 : chunks.length; index < MAX_STORAGE_CHUNKS; index++) {
-    const chunkKey = `${key}.${index}`
-    const existing = await storage.getItem(chunkKey)
-    if (!existing) break
-    await removeStoredKey(storage, chunkKey)
+    state.cleanupComplete = true
+  } catch (error) {
+    state.cleanupComplete = false
+    logStorageError(`failed to clear unused chunks for "${key}"`, error)
   }
 }
 
@@ -167,7 +324,7 @@ export interface ManagedNitroAuthStorage {
 
 /**
  * Wraps application storage with key normalization, native-store-sized
- * chunking, and serialized per-key access.
+ * chunking, recoverable multi-chunk writes, and serialized per-key access.
  */
 export function createManagedStorage(storage: NitroAuthStorage): ManagedNitroAuthStorage {
   const getItem = (name: string) => {
@@ -175,26 +332,60 @@ export function createManagedStorage(storage: NitroAuthStorage): ManagedNitroAut
     return enqueue(getState(storage, key), () => readStoredValue(storage, key))
   }
 
-  const write = (
-    name: string,
-    produce: (currentValue: string | null) => string,
-  ) => {
-    const key = normalizeCookieName(name)
-    return enqueue(getState(storage, key), async () => {
-      const previousValue = await readStoredValue(storage, key)
-      const value = produce(previousValue)
-      await writeStoredValue(storage, key, value)
-      return { previousValue, value }
-    })
+  const writeValue = async (
+    key: string,
+    value: string,
+    currentBaseValue?: string | null,
+  ): Promise<boolean> => {
+    let baseValue = currentBaseValue
+    if (baseValue === undefined) {
+      try {
+        baseValue = await storage.getItem(key)
+      } catch (error) {
+        getState(storage, key).cleanupComplete = false
+        if (splitStorageValue(value).length > 1) {
+          logStorageError(`failed to persist "${key}" to storage`, error)
+          return false
+        }
+        baseValue = null
+      }
+    }
+
+    try {
+      await writeStoredValue(storage, key, value, baseValue)
+      return true
+    } catch (error) {
+      getState(storage, key).cleanupComplete = false
+      logStorageError(`failed to persist "${key}" to storage`, error)
+      return false
+    }
   }
 
   return {
     getItem,
     async setItem(name, value) {
-      await write(name, () => value)
+      const key = normalizeCookieName(name)
+      await enqueue(getState(storage, key), () => writeValue(key, value))
     },
     updateItem(name, update) {
-      return write(name, update).catch(() => null)
+      const key = normalizeCookieName(name)
+      return enqueue(getState(storage, key), async () => {
+        try {
+          const currentBaseValue = await storage.getItem(key)
+          const previousValue = await readStoredValueWithBase(
+            storage,
+            key,
+            currentBaseValue,
+          )
+          const value = update(previousValue)
+          const written = await writeValue(key, value, currentBaseValue)
+          return written ? { previousValue, value } : null
+        } catch (error) {
+          getState(storage, key).cleanupComplete = false
+          logStorageError(`failed to update "${key}" in storage`, error)
+          return null
+        }
+      })
     },
   }
 }
