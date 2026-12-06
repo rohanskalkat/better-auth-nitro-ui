@@ -44,7 +44,7 @@
     },
     "./package.json": "./package.json",
     "./adapters/keychain": {
-      "types": "./dist/adapters/keychain.ts",
+      "types": "./dist/adapters/keychain.d.ts",
       "default": "./dist/adapters/keychain.js"
     }
   },
