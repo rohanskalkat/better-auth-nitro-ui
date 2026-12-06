@@ -25,7 +25,9 @@
   "license": "MIT",
   "author": "Rohan Singh Kalkat <rohansinghkalkat@gmail.com> (https://github.com/rohanskalkat)",
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "./dist/shim.js"
+  ],
   "main": "./dist/index.js",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -42,6 +44,10 @@
     "./adapters/keychain": {
       "types": "./dist/adapters/keychain.d.ts",
       "default": "./dist/adapters/keychain.js"
+    },
+    "./shim": {
+      "types": "./dist/shim.d.ts",
+      "default": "./dist/shim.js"
     }
   },
   "files": [

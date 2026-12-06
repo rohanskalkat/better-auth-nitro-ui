@@ -1,3 +1,4 @@
+import './shim'
 import type {
 	BetterAuthClientPlugin,
 	ClientFetchOption,

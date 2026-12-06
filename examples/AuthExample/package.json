@@ -9,7 +9,9 @@
     "android": "nitro-ui android",
     "typecheck": "tsc --noEmit",
     "test:ios": "nitro-ui test --platform ios",
-    "test:android": "nitro-ui test --platform android"
+    "test:android": "nitro-ui test --platform android",
+    "open:ios": "xed ios",
+    "open:android": "open -a \"Android Studio\" android"
   },
   "dependencies": {
     "better-auth": "1.7.29",

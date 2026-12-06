@@ -56,6 +56,16 @@ Compatibility mode uses `expo-origin` and `/expo-authorization-proxy`. It is a p
 
 ## Client setup
 
+### process.env compatibility shim
+
+NitroUI 0.3.x installs `globalThis.process = { env: "development" }` where `env` is a bare string. Better Auth core probes `process.env` with the `in` operator while its modules evaluate, which crashes the app at startup with `TypeError: right operand of 'in' is not an object`. Add the shim as the first import of your app entry file so the shape is normalized before any `better-auth` module evaluates:
+
+```ts
+import 'better-auth-nitro-ui/shim'
+```
+
+The shim only activates when `process.env` is missing or not an object, so it is a no-op in conforming runtimes. It also runs automatically when `better-auth-nitro-ui/client` is imported, but a direct `better-auth/*` import that is evaluated earlier in the module graph can still crash first — the entry-file import is the reliable ordering.
+
 Storage is injected explicitly. A scheme is required and is used to construct native callback URLs.
 
 ```ts

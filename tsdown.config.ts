@@ -3,6 +3,7 @@ import { defineConfig } from 'tsdown'
 export default defineConfig({
   entry: {
     index: 'src/index.ts',
+    shim: 'src/shim.ts',
     client: 'src/client.ts',
     'adapters/keychain': 'src/adapters/keychain.ts',
   },
