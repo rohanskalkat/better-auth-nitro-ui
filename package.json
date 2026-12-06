@@ -72,7 +72,8 @@
     "pack:check": "bun run check && npm pack --dry-run",
     "prepublishOnly": "bun run check",
     "example:server": "bun --cwd examples/server dev",
-    "example:app": "bun --cwd examples/AuthExample start"
+    "example:app": "bun --cwd examples/AuthExample start",
+    "release": "bun scripts/release.ts"
   },
   "dependencies": {
     "@better-fetch/fetch": "^1.3.3",
