@@ -4,6 +4,16 @@ Standalone [Better Auth](https://www.better-auth.com/) server and client integra
 
 > **Status:** Initial implementation (`"private": true` until release readiness is confirmed).
 
+## Installation
+
+```sh
+bun add better-auth-nitro-ui better-auth
+# For native client integrations:
+bun add nitro-web-browser nitro-keychain
+```
+
+`nitro-web-browser` and `nitro-keychain` are optional peer dependencies because they contain native code. Install them in the consuming NitroUI application and run its normal native preparation step.
+
 ## Entrypoints
 
 - `better-auth-nitro-ui` — Better Auth server plugin
@@ -110,7 +120,7 @@ const storage = createKeychainStorage({
 })
 ```
 
-`nitro-keychain` is an optional peer dependency because it contains native code and must be installed and linked by the consuming application.
+`nitro-keychain` is an optional peer dependency because it contains native code and must be installed and linked by the consuming application. On the iOS Simulator, keychain operations require a signed application build; unsigned `CODE_SIGNING_ALLOWED=NO` harness builds can exercise the storage contract with another storage implementation, while Android emulators can exercise the real keychain/keystore adapter directly.
 
 ## Validation
 
