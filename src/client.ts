@@ -44,7 +44,7 @@ export interface NitroClientOptions {
 	/**
 	 * Options to customize the Nitro web browser behavior when opening authentication
 	 * sessions. These are passed directly to `nitro-web-browser`'s
-	 * `Browser.openAuthSessionAsync`.
+	 * `openAuthSessionAsync`.
 	 *
 	 * For example, on iOS you can use `{ preferEphemeralSession: true }` to prevent
 	 * the authentication session from sharing cookies with the user's default
@@ -349,7 +349,6 @@ export const nitroClient = (opts: NitroClientOptions) => {
 	const cookieName = `${storagePrefix}_cookie`;
 	const localCacheName = `${storagePrefix}_session_data`;
 	const storage = createManagedStorage(opts.storage);
-	const isWeb = false;
 	const cookiePrefix = opts?.cookiePrefix || "better-auth";
 	const expoCompatibility = opts?.expoCompatibility ?? false;
 	const nativeOriginHeader = expoCompatibility ? "expo-origin" : "nitro-origin";
@@ -358,7 +357,7 @@ export const nitroClient = (opts: NitroClientOptions) => {
 		: "/nitro-authorization-proxy";
 	let sessionCacheHydration: Promise<void> | undefined;
 	const restoreSessionCache = async () => {
-		if (isWeb || opts?.disableCache) {
+		if (opts?.disableCache) {
 			return;
 		}
 
@@ -408,9 +407,9 @@ export const nitroClient = (opts: NitroClientOptions) => {
 	};
 
 	const scheme = opts.scheme;
-	const nativeScheme = isWeb ? undefined : scheme;
+	const nativeScheme = scheme;
 
-	if (!nativeScheme && !isWeb) {
+	if (!nativeScheme) {
 		throw new Error(
 			"A URL scheme is required. Please provide a scheme in the client options.",
 		);
@@ -446,7 +445,6 @@ export const nitroClient = (opts: NitroClientOptions) => {
 				name: "Nitro",
 				hooks: {
 					async onSuccess(context) {
-						if (isWeb) return;
 						const { pathname } = new URL(context.request.url);
 						const setCookie = context.response.headers.get("set-cookie");
 						if (setCookie) {
