@@ -272,7 +272,13 @@ async function removeStoredKey(storage: NitroAuthStorage, key: string) {
   }
 }
 
+const loggedStorageErrors = new Set<string>()
+
 function logStorageError(message: string, error: unknown) {
+  // Persistent stores that are entirely unavailable (for example the keychain
+  // on an unsigned simulator build) otherwise log on every operation.
+  if (loggedStorageErrors.has(message)) return
+  loggedStorageErrors.add(message)
   console.error(`[better-auth-nitro-ui] ${message}`, error)
 }
 
