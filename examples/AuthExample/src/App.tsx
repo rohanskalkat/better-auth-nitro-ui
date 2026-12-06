@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
+import { isLiquidGlassSupported, LiquidGlassView } from 'nitro-ui-glass'
 import {
   TapGestureRecognizer,
   Text,
@@ -10,48 +11,76 @@ import {
 } from 'nitro-ui-renderer'
 import { authClient } from './auth'
 
-type ButtonProps = {
-  title: string
-  onPress: () => void
-  disabled?: boolean
-  variant?: 'primary' | 'secondary'
+const glass = isLiquidGlassSupported
+
+function useAccent() {
+  const dark = useColorScheme() === 'dark'
+  return {
+    dark,
+    accent: dark ? '#0a84ff' : '#007aff',
+    label: dark ? 'white' : '#1c1c1e',
+    secondaryLabel: dark ? '#98989f' : '#6c6c70',
+    destructive: dark ? '#ff453a' : '#ff3b30',
+    separator: dark ? 'rgba(255,255,255,0.14)' : 'rgba(60,60,67,0.12)',
+    fieldFill: dark ? 'rgba(118,118,128,0.24)' : 'rgba(118,118,128,0.12)',
+    buttonFill: dark ? '#0a84ff' : '#007aff',
+    screenGradient: dark
+      ? { type: 'linear-gradient' as const, colors: ['#13131e', '#1c2a4a', '#13131e'] }
+      : { type: 'linear-gradient' as const, colors: ['#e8ecf5', '#d5e0f5', '#eef1f8'] },
+  }
 }
 
-function Button({ title, onPress, disabled = false, variant = 'primary' }: ButtonProps) {
-  const colorScheme = useColorScheme()
-  const recognizers = useMemo(() => {
+function useTap(onPress: () => void, disabled = false) {
+  return useMemo(() => {
     const gesture = new TapGestureRecognizer()
     gesture.onTap = () => {
       if (!disabled) onPress()
     }
     return [gesture]
   }, [disabled, onPress])
-  const primary = variant === 'primary'
+}
+
+function CapsuleButton(props: {
+  title: string
+  onPress: () => void
+  disabled?: boolean
+  tint?: string
+  labelColor?: string
+}) {
+  const colors = useAccent()
+  const recognizers = useTap(props.onPress, props.disabled)
+  const tinted = props.tint !== undefined
   return (
-    <View
+    <LiquidGlassView
+      interactive
       gestureRecognizers={recognizers}
+      tintColor={glass && tinted ? props.tint : undefined}
       layout={{
         alignItems: 'center',
+        alignSelf: 'stretch',
         justifyContent: 'center',
-        marginTop: 12,
-        minHeight: 48,
-        paddingHorizontal: 18,
-        width: 280,
+        height: 52,
       }}
       style={{
-        background: primary
-          ? '#2563eb'
-          : colorScheme === 'dark'
-            ? 'rgba(255,255,255,0.12)'
-            : 'rgba(15,23,42,0.08)',
-        cornerRadius: 14,
-        opacity: disabled ? 0.5 : 1,
+        cornerRadius: 26,
+        background: glass
+          ? tinted
+            ? undefined
+            : colors.fieldFill
+          : tinted
+            ? colors.buttonFill
+            : colors.fieldFill,
+        opacity: props.disabled ? 0.45 : 1,
       }}
     >
-      <Text color={primary ? 'white' : colorScheme === 'dark' ? 'white' : '#0f172a'} fontSize={16} fontWeight="semibold">
-        {title}
+      <Text
+        color={props.labelColor ?? (tinted ? 'white' : colors.label)}
+        fontSize={17}
+        fontWeight="semibold"
+      >
+        {props.title}
       </Text>
-    </View>
+    </LiquidGlassView>
   )
 }
 
@@ -60,59 +89,83 @@ function Field(props: {
   onChange: (text: string) => void
   placeholder: string
 }) {
-  const colorScheme = useColorScheme()
   return (
     <TextInput
       defaultValue={props.defaultValue}
       onTextChanged={(change) => props.onChange(change.text)}
       placeholder={props.placeholder}
       layout={{
-        marginTop: 12,
-        paddingHorizontal: 14,
-        width: 280,
-      }}
-      style={{
-        background: colorScheme === 'dark' ? 'rgba(248,250,252,0.92)' : 'rgba(15,23,42,0.07)',
-        cornerRadius: 12,
+        alignSelf: 'stretch',
+        height: 50,
+        paddingHorizontal: 16,
       }}
     />
   )
 }
 
-function SignedInScreen() {
-  const colorScheme = useColorScheme()
-  const session = authClient.useSession()
-  const [message, setMessage] = useState('')
-  const signOut = useCallback(() => {
-    void authClient.signOut().then(({ error }) => {
-      setMessage(error ? error.message ?? 'Sign out failed' : 'Signed out')
-    })
-  }, [])
-  const email = session.data?.user.email ?? ''
-  const name = session.data?.user.name ?? 'Signed-in user'
+function FieldGroup(props: { children: React.ReactNode }) {
+  const colors = useAccent()
   return (
-    <>
-      <Text fontSize={28} fontWeight="bold" color={colorScheme === 'dark' ? 'white' : '#0f172a'}>
-        Welcome
-      </Text>
-      <Text color={colorScheme === 'dark' ? '#cbd5e1' : '#475569'} layout={{ marginTop: 8 }}>
-        {name}
-      </Text>
-      <Text color={colorScheme === 'dark' ? '#94a3b8' : '#64748b'} layout={{ marginTop: 4 }}>
-        {email}
-      </Text>
-      <Text color={colorScheme === 'dark' ? '#94a3b8' : '#64748b'} layout={{ marginTop: 18, maxWidth: 300 }}>
-        This session was restored through the Nitro keychain-backed Better Auth storage adapter.
-      </Text>
-      <Button title="Sign out" onPress={signOut} />
-      {message ? <Text color="#64748b" layout={{ marginTop: 12 }}>{message}</Text> : null}
-    </>
+    <LiquidGlassView
+      layout={{ alignSelf: 'stretch' }}
+      style={{
+        cornerRadius: 18,
+        background: glass ? undefined : colors.fieldFill,
+      }}
+    >
+      <View layout={{ alignSelf: 'stretch' }}>{props.children}</View>
+    </LiquidGlassView>
+  )
+}
+
+function Separator() {
+  const colors = useAccent()
+  return (
+    <View
+      layout={{ alignSelf: 'stretch', height: 1, marginHorizontal: 14 }}
+      style={{ background: colors.separator }}
+    />
+  )
+}
+
+function SignedInScreen(props: { email?: string; name?: string; onSignOut: () => void; pending: boolean }) {
+  const colors = useAccent()
+  return (
+    <View layout={{ alignSelf: 'stretch', gap: 20 }}>
+      <View layout={{ alignSelf: 'stretch', gap: 4 }}>
+        <Text fontSize={34} fontWeight="bold" color={colors.label}>
+          Welcome
+        </Text>
+        <Text fontSize={15} color={colors.secondaryLabel}>
+          Signed in through NitroUI keychain-backed storage.
+        </Text>
+      </View>
+      <LiquidGlassView
+        layout={{ alignSelf: 'stretch', padding: 18, gap: 4 }}
+        style={{ cornerRadius: 18, background: glass ? undefined : colors.fieldFill }}
+      >
+        <Text fontSize={13} color={colors.secondaryLabel}>
+          NAME
+        </Text>
+        <Text fontSize={17} color={colors.label}>
+          {props.name || '—'}
+        </Text>
+        <View layout={{ height: 12 }} />
+        <Text fontSize={13} color={colors.secondaryLabel}>
+          EMAIL
+        </Text>
+        <Text fontSize={17} color={colors.label}>
+          {props.email || '—'}
+        </Text>
+      </LiquidGlassView>
+      <CapsuleButton title={props.pending ? 'Working…' : 'Sign out'} onPress={props.onSignOut} disabled={props.pending} />
+    </View>
   )
 }
 
 function AuthScreen() {
-  const colorScheme = useColorScheme()
-  const [mode, setMode] = useState<'sign-in' | 'sign-up'>('sign-up')
+  const colors = useAccent()
+  const [mode, setMode] = useState<'sign-in' | 'sign-up'>('sign-in')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -154,58 +207,94 @@ function AuthScreen() {
     setMessage('')
   }, [])
 
+  const toggleRecognizers = useTap(toggleMode)
+
+  const fields = mode === 'sign-up'
+    ? [
+      <Field key="name" placeholder="Name" onChange={setName} />,
+      <Separator key="s1" />,
+      <Field key="email" placeholder="Email" onChange={setEmail} />,
+      <Separator key="s2" />,
+      <Field key="password" placeholder="Password" onChange={setPassword} />,
+    ]
+    : [
+      <Field key="email" placeholder="Email" onChange={setEmail} />,
+      <Separator key="s1" />,
+      <Field key="password" placeholder="Password" onChange={setPassword} />,
+    ]
+
   return (
-    <>
-      <Text fontSize={28} fontWeight="bold" color={colorScheme === 'dark' ? 'white' : '#0f172a'}>
-        Better Auth
-      </Text>
-      <Text color={colorScheme === 'dark' ? '#94a3b8' : '#64748b'} layout={{ marginTop: 8, maxWidth: 300 }}>
-        NitroUI example backed by Hono, libsql, and Drizzle.
-      </Text>
-      {mode === 'sign-up' ? <Field placeholder="Name" onChange={setName} /> : null}
-      <Field placeholder="Email" onChange={setEmail} />
-      <Field placeholder="Password" onChange={setPassword} />
-      <Button
-        title={pending ? 'Working…' : mode === 'sign-up' ? 'Create account' : 'Sign in'}
-        onPress={submit}
-        disabled={pending || !email || !password}
-      />
-      <Button
-        title={mode === 'sign-up' ? 'Already have an account?' : 'Need an account?'}
-        onPress={toggleMode}
-        variant="secondary"
-      />
-      <Button title="Sign in with Google" onPress={signInWithGoogle} disabled={pending} variant="secondary" />
+    <View layout={{ alignSelf: 'stretch', gap: 20 }}>
+      <View layout={{ alignSelf: 'stretch', gap: 4 }}>
+        <Text fontSize={34} fontWeight="bold" color={colors.label}>
+          {mode === 'sign-up' ? 'Create account' : 'Welcome back'}
+        </Text>
+        <Text fontSize={15} color={colors.secondaryLabel}>
+          {mode === 'sign-up' ? 'Sign up with email and password.' : 'Sign in with email and password.'}
+        </Text>
+      </View>
+      <View layout={{ alignSelf: 'stretch', gap: 14 }}>
+        <FieldGroup key={mode}>{fields}</FieldGroup>
+        <CapsuleButton
+          title={pending ? 'Working…' : mode === 'sign-up' ? 'Create account' : 'Sign in'}
+          onPress={submit}
+          disabled={pending || !email || !password}
+          tint={colors.accent}
+        />
+        <CapsuleButton title="Sign in with Google" onPress={signInWithGoogle} disabled={pending} />
+        <View
+          gestureRecognizers={toggleRecognizers}
+          layout={{ alignItems: 'center', alignSelf: 'stretch', paddingVertical: 4 }}
+        >
+          <Text color={colors.accent} fontSize={15}>
+            {mode === 'sign-up' ? 'Already have an account? Sign in' : 'Need an account? Sign up'}
+          </Text>
+        </View>
+      </View>
       {message ? (
-        <Text color="#dc2626" layout={{ marginTop: 12, maxWidth: 300 }}>
+        <Text color={colors.destructive} fontSize={14} layout={{ alignSelf: 'stretch' }}>
           {message}
         </Text>
       ) : null}
-    </>
+    </View>
   )
 }
 
 export function App() {
-  const colorScheme = useColorScheme()
+  const colors = useAccent()
   const insets = useSafeAreaInsets()
   const keyboardInset = useKeyboardInset()
   const session = authClient.useSession()
+  const [signOutPending, setSignOutPending] = useState(false)
+
+  const signOut = useCallback(() => {
+    setSignOutPending(true)
+    void authClient.signOut().finally(() => setSignOutPending(false))
+  }, [])
+
   return (
     <View
       layout={{
-        alignItems: 'center',
         flex: 1,
-        justifyContent: 'center',
-        paddingBottom: insets.bottom + keyboardInset + 24,
-        paddingHorizontal: 24,
-        paddingTop: insets.top + 24,
+        paddingBottom: insets.bottom + keyboardInset + 16,
+        paddingHorizontal: 20,
+        paddingTop: insets.top + 28,
       }}
-      style={{ background: colorScheme === 'dark' ? '#020617' : '#f8fafc' }}
+      style={{ background: colors.screenGradient }}
     >
       {session.isPending ? (
-        <Text color={colorScheme === 'dark' ? 'white' : '#0f172a'}>Restoring session…</Text>
+        <View layout={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+          <Text color={colors.secondaryLabel} fontSize={15}>
+            Restoring session…
+          </Text>
+        </View>
       ) : session.data ? (
-        <SignedInScreen />
+        <SignedInScreen
+          email={session.data.user.email}
+          name={session.data.user.name}
+          onSignOut={signOut}
+          pending={signOutPending}
+        />
       ) : (
         <AuthScreen />
       )}
