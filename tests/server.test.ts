@@ -1,6 +1,27 @@
+import { magicLinkClient } from 'better-auth/client/plugins'
+import { magicLink } from 'better-auth/plugins'
 import { getTestInstance } from 'better-auth/test'
 import { describe, expect, it } from 'vitest'
+import { nitroClient } from '../src/client'
 import { nitro } from '../src/index'
+
+
+function memoryStorage() {
+  const values = new Map<string, string>()
+  return {
+    values,
+    async getItem(key: string) {
+      return values.get(key) ?? null
+    },
+    async setItem(key: string, value: string) {
+      if (value === '') values.delete(key)
+      else values.set(key, value)
+    },
+    async removeItem(key: string) {
+      values.delete(key)
+    },
+  }
+}
 
 const googleProvider = {
   google: { clientId: 'test', clientSecret: 'test' },
@@ -87,5 +108,111 @@ describe('nitro server plugin', () => {
     const result = await plugin.onRequest?.(request)
     const updated = result && 'request' in result ? result.request : request
     expect(updated.headers.get('origin')).toBe('nitroexample://')
+  })
+})
+
+
+describe('nitro deep-link cookie injection', () => {
+  it('injects the session cookie into a trusted magic-link redirect', async () => {
+    let magicLinkToken = ''
+    const backing = memoryStorage()
+    const { client } = await getTestInstance(
+      {
+        plugins: [
+          nitro(),
+          magicLink({
+            async sendMagicLink({ token }) {
+              magicLinkToken = token
+            },
+          }),
+        ],
+        trustedOrigins: ['nitroexample://'],
+      },
+      {
+        clientOptions: {
+          plugins: [
+            nitroClient({ scheme: 'nitroexample', storage: backing }),
+            magicLinkClient(),
+          ],
+        },
+      },
+    )
+
+    await client.signIn.magicLink({
+      email: 'test@example.com',
+      callbackURL: '/dashboard',
+    })
+    expect(magicLinkToken).toBeTruthy()
+
+    let redirectHandled = false
+    const { error } = await client.magicLink.verify({
+      query: {
+        token: magicLinkToken,
+        callbackURL: 'nitroexample:///dashboard',
+      },
+      fetchOptions: {
+        onError(context) {
+          redirectHandled = true
+          expect(context.response.status).toBe(302)
+          const location = context.response.headers.get('location')
+          expect(location).toBeTruthy()
+          const url = new URL(location ?? '')
+          expect(url.protocol).toBe('nitroexample:')
+          expect(url.searchParams.get('cookie')).toContain('better-auth.session_token')
+        },
+      },
+    })
+    expect(redirectHandled).toBe(true)
+    expect(error?.status).toBe(302)
+  })
+
+  it('does not inject cookies into untrusted deep links', async () => {
+    let magicLinkToken = ''
+    const backing = memoryStorage()
+    const { client } = await getTestInstance(
+      {
+        plugins: [
+          nitro(),
+          magicLink({
+            async sendMagicLink({ token }) {
+              magicLinkToken = token
+            },
+          }),
+        ],
+        trustedOrigins: [],
+      },
+      {
+        clientOptions: {
+          plugins: [
+            nitroClient({ scheme: 'nitroexample', storage: backing }),
+            magicLinkClient(),
+          ],
+        },
+      },
+    )
+
+    await client.signIn.magicLink({
+      email: 'untrusted@example.com',
+      callbackURL: '/dashboard',
+    })
+    expect(magicLinkToken).toBeTruthy()
+
+    let redirectHandled = false
+    await client.magicLink.verify({
+      query: {
+        token: magicLinkToken,
+        callbackURL: 'nitroexample:///dashboard',
+      },
+      fetchOptions: {
+        onError(context) {
+          redirectHandled = true
+          const location = context.response.headers.get('location')
+          if (location?.startsWith('nitroexample:')) {
+            expect(new URL(location).searchParams.get('cookie')).toBeNull()
+          }
+        },
+      },
+    })
+    expect(redirectHandled).toBe(true)
   })
 })

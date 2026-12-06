@@ -1,6 +1,6 @@
 import { getTestInstance } from 'better-auth/test'
 import { describe, expect, it, vi } from 'vitest'
-import { nitroClient } from '../src/client'
+import { getCookie, getSetCookie, hasBetterAuthCookies, nitroClient } from '../src/client'
 import { nitro } from '../src/index'
 
 const browserMock = vi.hoisted(() => ({
@@ -56,6 +56,38 @@ async function createFixture(expoCompatibility = false) {
     )),
   }
 }
+
+
+describe('cookie utilities', () => {
+  it('merges cookies and removes cookies expired by max-age', () => {
+    const initial = getSetCookie('better-auth.session_token=one; Path=/; HttpOnly')
+    const merged = getSetCookie(
+      'better-auth.session_data=data; Path=/, better-auth.session_token=; Path=/; Max-Age=0',
+      initial,
+    )
+    const parsed = JSON.parse(merged) as Record<string, { value: string }>
+    expect(parsed['better-auth.session_token']).toBeUndefined()
+    expect(parsed['better-auth.session_data']?.value).toBe('data')
+  })
+
+  it('omits expired cookies from outgoing cookie headers', () => {
+    const stored = JSON.stringify({
+      'better-auth.session_token': { value: 'expired', expires: '2000-01-01T00:00:00.000Z' },
+      'better-auth.session_data': { value: 'fresh', expires: null },
+    })
+    expect(getCookie(stored)).toBe('better-auth.session_data=fresh')
+  })
+
+  it.each([
+    ['better-auth.session_token=value; Path=/', 'better-auth', true],
+    ['__Secure-better-auth.session_token=value; Path=/', 'better-auth', true],
+    ['myapp.session_token=value; Path=/', ['better-auth', 'myapp'] as string[], true],
+    ['third_party_cookie=value; Path=/', 'better-auth', false],
+    ['custom_session_token=value; Path=/', '', true],
+  ])('identifies Better Auth cookies for %s', (header, prefix, expected) => {
+    expect(hasBetterAuthCookies(header, prefix)).toBe(expected)
+  })
+})
 
 describe('nitro client plugin', () => {
   it('requires an explicit scheme', () => {
@@ -138,5 +170,51 @@ describe('nitro client plugin', () => {
     await client.signOut()
     expect(backing.values.get('better-auth_cookie')).toBe('{}')
     expect(backing.values.get('better-auth_session_data')).toBe('{}')
+  })
+
+  it('does not send cookies or native origin for ID token sign-in', async () => {
+    const backing = memoryStorage()
+    backing.values.set(
+      'better-auth_cookie',
+      JSON.stringify({
+        'better-auth.session_token': { value: 'stored-token', expires: null },
+      }),
+    )
+    const plugin = nitroClient({ scheme: 'nitroexample', storage: backing })
+    const result = await plugin.fetchPlugins[0]?.init?.(
+      'https://api.example/api/auth/sign-in/social',
+      {
+        baseURL: 'https://api.example/api/auth',
+        body: { idToken: { token: 'id-token' } },
+      },
+    )
+    expect(result?.options.headers).toMatchObject({
+      'x-skip-oauth-proxy': 'true',
+    })
+    expect(result?.options.headers).not.toHaveProperty('cookie')
+    expect(result?.options.headers).not.toHaveProperty('nitro-origin')
+  })
+
+  it('sends cookies and native origin for link-social ID token requests', async () => {
+    const backing = memoryStorage()
+    backing.values.set(
+      'better-auth_cookie',
+      JSON.stringify({
+        'better-auth.session_token': { value: 'stored-token', expires: null },
+      }),
+    )
+    const plugin = nitroClient({ scheme: 'nitroexample', storage: backing })
+    const result = await plugin.fetchPlugins[0]?.init?.(
+      'https://api.example/api/auth/link-social',
+      {
+        baseURL: 'https://api.example/api/auth',
+        body: { idToken: { token: 'id-token' } },
+      },
+    )
+    expect(result?.options.headers).toMatchObject({
+      cookie: 'better-auth.session_token=stored-token',
+      'nitro-origin': 'nitroexample://',
+      'x-skip-oauth-proxy': 'true',
+    })
   })
 })
