@@ -102,6 +102,55 @@ async function loadWebBrowser(): Promise<NitroWebBrowserModule> {
 	return moduleValue as NitroWebBrowserModule;
 }
 
+type RequestLike = {
+	url: string;
+	method?: string | undefined;
+	headers?: ConstructorParameters<typeof Headers>[0] | undefined;
+	body?: unknown;
+	credentials?: string | undefined;
+};
+
+class NitroRequest {
+	readonly url: string;
+	readonly method: string;
+	readonly headers: Headers;
+	readonly body: unknown;
+	readonly credentials: string;
+
+	constructor(input: string | URL | RequestLike, init: Partial<RequestLike> = {}) {
+		const isRequestLike = typeof input === "object" && !(input instanceof URL);
+		this.url = String(isRequestLike ? input.url : input);
+		this.method = init.method ?? (isRequestLike ? input.method : undefined) ?? "GET";
+		this.headers = new Headers(
+			init.headers ?? (isRequestLike ? input.headers : undefined),
+		);
+		this.body = init.body ?? (isRequestLike ? input.body : undefined) ?? null;
+		this.credentials =
+			init.credentials ??
+			(isRequestLike ? input.credentials : undefined) ??
+			"same-origin";
+	}
+
+	clone() {
+		return new NitroRequest(this);
+	}
+}
+
+/**
+ * NitroUI installs fetch and Headers but does not yet install the Request
+ * constructor. Better Auth only needs a small client-side subset, so install a
+ * conservative polyfill when the runtime does not provide one.
+ */
+export function installNitroFetchPolyfill() {
+	if (typeof globalThis.Request === "undefined") {
+		Object.defineProperty(globalThis, "Request", {
+			value: NitroRequest,
+			configurable: true,
+			writable: true,
+		});
+	}
+}
+
 function safeJSONParse<T>(value: string | null | undefined): T | null {
 	try {
 		if (value == null) return null;
@@ -294,6 +343,7 @@ function getOrigin(scheme: string) {
 }
 
 export const nitroClient = (opts: NitroClientOptions) => {
+	installNitroFetchPolyfill();
 	let store: ClientStore | null = null;
 	const storagePrefix = opts?.storagePrefix || "better-auth";
 	const cookieName = `${storagePrefix}_cookie`;
