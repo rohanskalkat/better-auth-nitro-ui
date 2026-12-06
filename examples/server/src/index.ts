@@ -14,5 +14,6 @@ console.log(`Better Auth example server listening on http://127.0.0.1:${port}`)
 
 export default {
   port,
+  hostname: process.env.HOST ?? '127.0.0.1',
   fetch: app.fetch,
 }

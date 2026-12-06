@@ -20,7 +20,11 @@ const processLike = (globalThis as { process?: { env?: unknown } }).process
 
 if (processLike !== undefined && (typeof processLike.env !== 'object' || processLike.env === null)) {
 	const fallback = typeof processLike.env === 'string' ? processLike.env : 'development'
-	processLike.env = { NODE_ENV: fallback }
+	try {
+		processLike.env = { NODE_ENV: fallback }
+	} catch {
+		// A frozen `process` object cannot be repaired; leave it as-is.
+	}
 }
 
 // Better Auth's client treats environments without a `window` global as
@@ -29,7 +33,12 @@ if (processLike !== undefined && (typeof processLike.env !== 'object' || process
 // same `window` alias React Native does. Every other `window` usage in the
 // client is defensive: without `location`, `addEventListener`, or `document`,
 // the redirect plugin and the focus/online/broadcast managers stay inert.
+// Never alias `window` in real server runtimes (Node/Bun): it would flip
+// Better Auth's server-side detection to browser mode when this module is
+// imported outside the app. NitroUI's own `process` substitute has no
+// `versions`, so the check still allows the alias there.
 const globalScope = globalThis as { window?: unknown }
-if (typeof globalScope.window === 'undefined') {
+const processVersions = (globalThis as { process?: { versions?: unknown } }).process?.versions
+if (typeof globalScope.window === 'undefined' && processVersions === undefined) {
 	globalScope.window = globalThis
 }

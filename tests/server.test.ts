@@ -41,10 +41,25 @@ function proxyRequest(path: string, authorizationURL: string) {
   )
 }
 
+async function issueSignInURL(auth: {
+  handler: (request: Request) => Promise<Response>
+}) {
+  const response = await auth.handler(
+    new Request('https://app.example/api/auth/sign-in/social', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ provider: 'google', callbackURL: 'nitroexample://auth' }),
+    }),
+  )
+  const data = (await response.json()) as { url?: string }
+  if (!data.url) throw new Error('sign-in did not return an authorization URL')
+  return data.url
+}
+
 describe('nitro server plugin', () => {
   it('registers the nitro authorization proxy by default', async () => {
     const { auth } = await createAuth()
-    const target = 'https://accounts.google.com/o/oauth2/v2/auth?client_id=x&state=abc'
+    const target = await issueSignInURL(auth)
     const response = await auth.handler(
       proxyRequest('/nitro-authorization-proxy', target),
     )
@@ -54,12 +69,22 @@ describe('nitro server plugin', () => {
 
   it('registers the expo-compatible authorization proxy when enabled', async () => {
     const { auth } = await createAuth(true)
-    const target = 'https://accounts.google.com/o/oauth2/v2/auth?client_id=x&state=abc'
+    const target = await issueSignInURL(auth)
     const response = await auth.handler(
       proxyRequest('/expo-authorization-proxy', target),
     )
     expect(response.status).toBe(302)
     expect(response.headers.get('location')).toBe(target)
+  })
+
+  it('rejects a state the server did not issue', async () => {
+    const { auth } = await createAuth()
+    const target = 'https://accounts.google.com/o/oauth2/v2/auth?client_id=x&state=forged'
+    const response = await auth.handler(
+      proxyRequest('/nitro-authorization-proxy', target),
+    )
+    expect(response.status).toBe(400)
+    expect(response.headers.get('location')).toBeNull()
   })
 
   it.each([

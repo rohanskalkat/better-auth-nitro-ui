@@ -121,7 +121,7 @@ export function createAuthorizationProxy(path: string, expoCompatibility: boolea
           oauthState,
           oauthStateCookie.attributes,
         )
-        return ctx.redirect(authorizationURL)
+        return ctx.redirect(url.toString())
       }
 
       const state = url.searchParams.get('state')
@@ -135,7 +135,9 @@ export function createAuthorizationProxy(path: string, expoCompatibility: boolea
         getAuthStateVerificationIdentifier(state),
       )
       if (!verification || new Date(verification.expiresAt) < new Date()) {
-        return ctx.redirect(authorizationURL)
+        throw new APIError('BAD_REQUEST', {
+          message: 'Invalid authorizationURL',
+        })
       }
       const stateCookie = ctx.context.createAuthCookie('state', {
         maxAge: 5 * 60,
@@ -146,7 +148,7 @@ export function createAuthorizationProxy(path: string, expoCompatibility: boolea
         ctx.context.secret,
         stateCookie.attributes,
       )
-      return ctx.redirect(ctx.query.authorizationURL)
+      return ctx.redirect(url.toString())
     },
   )
 }

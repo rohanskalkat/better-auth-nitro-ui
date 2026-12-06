@@ -222,13 +222,14 @@ export function getSetCookie(header: string, prevCookie?: string | undefined) {
 			: expiresAt
 				? new Date(String(expiresAt))
 				: null;
-		if (expires && expires.getTime() <= Date.now()) {
+		const validExpires = expires && !Number.isNaN(expires.getTime());
+		if (validExpires && expires.getTime() <= Date.now()) {
 			delete toSetCookie[key];
 			return;
 		}
 		toSetCookie[key] = {
 			value: cookie["value"],
-			expires: expires ? expires.toISOString() : null,
+			expires: validExpires ? expires.toISOString() : null,
 		};
 	});
 	return JSON.stringify(toSetCookie);
@@ -240,7 +241,8 @@ export function getCookie(cookie: string | null) {
 		if (value.expires && new Date(value.expires) < new Date()) {
 			return acc;
 		}
-		return acc ? `${acc}; ${key}=${value.value}` : `${key}=${value.value}`;
+		const encoded = `${key}=${encodeURIComponent(value.value)}`;
+		return acc ? `${acc}; ${encoded}` : encoded;
 	}, "");
 	return toSend;
 }
@@ -264,8 +266,10 @@ function getOAuthStateValue(
 		];
 
 		for (const name of candidates) {
-			const value = parsed?.[name]?.value;
-			if (value) return value;
+			const entry = parsed?.[name];
+			if (!entry?.value) continue;
+			if (entry.expires && new Date(entry.expires) < new Date()) continue;
+			return entry.value;
 		}
 	}
 
@@ -554,6 +558,7 @@ export const nitroClient = (opts: NitroClientOptions) => {
 							);
 							if (result.type !== "success" || !result.url) return;
 							const url = new URL(result.url);
+							if (url.protocol !== `${nativeScheme}:`) return;
 							const cookie = url.searchParams.get("cookie");
 							if (!cookie) return;
 							const update = await storage.updateItem(
