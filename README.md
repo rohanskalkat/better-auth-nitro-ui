@@ -165,11 +165,8 @@ Supported:
 
 Current limitations:
 
-- The client does not automatically refetch sessions when an app returns to the foreground or when network connectivity is restored. NitroUI does not currently expose first-class lifecycle/connectivity primitives equivalent to React Native `AppState` and `expo-network`.
-- Browser-based social sign-in resolves after cookies are merged but does not navigate the application. Navigation remains application-owned, matching Better Auth's native behavior.
-- The server can generate trusted deep links containing cookies, but this package does not consume OS-delivered cold-start links because NitroUI does not yet provide a general incoming-link API. Browser Auth Session return URLs are handled internally by `nitro-web-browser`.
-- iOS and Android are the intended native targets. Web, desktop, macOS, tvOS, Expo, and React Native runtimes are outside the package scope.
-- Client and server `expoCompatibility` settings must match. A compatibility-mode client can also talk to an unmodified backend using `@better-auth/expo`.
+- The client does not automatically refetch sessions when an app returns to the foreground or when network connectivity is restored. Upstream `@better-auth/expo` wires this through React Native `AppState` and `expo-network`; NitroUI does not yet expose equivalent lifecycle or network-state primitives (`nitro-networking` is the fetch stack, not network-state monitoring). This is the main remaining parity gap with the Expo integration.
+- Out-of-band links that the OS delivers to a cold-started app — for example email magic-link confirmations — cannot currently be consumed because NitroUI does not yet expose a general incoming-link API (the upstream `nitro-links` package is outbound-only). Browser-based OAuth is unaffected: system authentication session return URLs are handled internally by `nitro-web-browser`, matching what `@better-auth/expo` automates — neither integration consumes cold-start links itself, but Expo apps can wire it manually through `expo-linking` and NitroUI apps cannot yet.
 
 ## Examples
 
