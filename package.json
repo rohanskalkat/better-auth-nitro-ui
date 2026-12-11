@@ -24,7 +24,8 @@
     "better-auth": "^1.7.29",
     "better-call": "~1.4.5",
     "nitro-web-browser": ">=0.1.1",
-    "nitro-keychain": ">=0.1.0"
+    "nitro-keychain": ">=0.1.0",
+    "nitro-rn-compat": ">=0.1.0"
   },
   "scripts": {
     "build": "tsdown",
@@ -106,6 +107,9 @@
       "optional": true
     },
     "nitro-keychain": {
+      "optional": true
+    },
+    "nitro-rn-compat": {
       "optional": true
     }
   },

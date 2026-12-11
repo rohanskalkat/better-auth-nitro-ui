@@ -10,6 +10,8 @@ import {
 	SECURE_COOKIE_PREFIX,
 	stripSecureCookiePrefix,
 } from "better-auth/cookies/utils";
+import { installDeepLinkConsumption } from "./deep-links";
+import { installNitroFocusManager } from "./session-refresh";
 import type { NitroAuthStorage } from "./storage";
 import { createManagedStorage } from "./storage";
 import { PACKAGE_VERSION } from "./version";
@@ -383,6 +385,7 @@ function getOrigin(scheme: string) {
 
 export const nitroClient = (opts: NitroClientOptions) => {
 	installNitroFetchPolyfill();
+	installNitroFocusManager();
 	let store: ClientStore | null = null;
 	const storagePrefix = opts?.storagePrefix || "better-auth";
 	const cookieName = `${storagePrefix}_cookie`;
@@ -457,6 +460,12 @@ export const nitroClient = (opts: NitroClientOptions) => {
 		version: PACKAGE_VERSION,
 		getActions(_fetch: unknown, $store) {
 			store = $store;
+			installDeepLinkConsumption({
+				nativeScheme,
+				storage,
+				cookieName,
+				notify: () => store?.notify("$sessionSignal"),
+			});
 			return {
 				/**
 				 * Get the stored cookie.
