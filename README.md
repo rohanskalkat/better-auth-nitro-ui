@@ -161,12 +161,13 @@ Supported:
 - persistent native cookies and cold-start session cache hydration;
 - browser-based social/OAuth authorization through `nitro-web-browser` and the server authorization proxy;
 - deep-link cookie propagation for trusted custom-scheme callbacks handled by the Better Auth server plugin;
+- foreground session refetch and deep-link consumption (cold-start and warm) when `nitro-rn-compat` is installed;
 - optional wire compatibility with existing `@better-auth/expo` backends.
 
 Current limitations:
 
-- The client does not automatically refetch sessions when an app returns to the foreground or when network connectivity is restored. Upstream `@better-auth/expo` wires this through React Native `AppState` and `expo-network`; NitroUI does not yet expose equivalent lifecycle or network-state primitives (`nitro-networking` is the fetch stack, not network-state monitoring). This is the main remaining parity gap with the Expo integration.
-- Out-of-band links that the OS delivers to a cold-started app — for example email magic-link confirmations — cannot currently be consumed because NitroUI does not yet expose a general incoming-link API (the upstream `nitro-links` package is outbound-only). Browser-based OAuth is unaffected: system authentication session return URLs are handled internally by `nitro-web-browser`, matching what `@better-auth/expo` automates — neither integration consumes cold-start links itself, but Expo apps can wire it manually through `expo-linking` and NitroUI apps cannot yet.
+- Sessions refetch when the app returns to the foreground, but not yet when network connectivity is restored. Upstream `@better-auth/expo` wires connectivity through `expo-network`; no equivalent network-state primitive exists for NitroUI yet (`nitro-networking` is the fetch stack, not network-state monitoring).
+- Foreground refetch and deep-link consumption require the optional [`nitro-rn-compat`](https://github.com/rohanskalkat/nitro-packages/tree/main/packages/nitro-rn-compat) package and your scheme registered on the main activity/URL types, since NitroUI does not expose lifecycle or incoming-link primitives itself. Without it both features degrade silently, matching earlier behavior.
 
 ## Examples
 
