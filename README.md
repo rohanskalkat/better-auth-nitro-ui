@@ -34,7 +34,7 @@ Install in the NitroUI application alongside the native modules for your target 
 
 `nitro-web-browser`, `nitro-compat`, `nitro-keychain`, and `nitro-mmkv` contain native code and must be installed as direct dependencies of the NitroUI application so the CLI autolinks them; run your platform's native preparation step after installing (`nitro-ui prepare` on iOS/Android, or `nitro-ui-macos prepare` / macOS build on macOS).
 
-The three peer dependencies are marked optional so minimal setups can omit what they do not use:
+The three native peer dependencies are marked optional so minimal setups can omit what they do not use:
 
 - `nitro-web-browser` — browser-based OAuth sessions (`>= 0.2.0`; supports iOS, Android, and macOS and requires `nitro-compat` as a peer dependency);
 - `nitro-compat` — `AppState` and `Linking` primitives (`>= 0.1.0`) used for foreground session refetch, cold-start and warm deep-link cookie consumption, and `nitro-web-browser` Android redirect handling;
@@ -94,7 +94,12 @@ NitroUI 0.3.x installs `globalThis.process = { env: "development" }` where `env`
 import 'better-auth-nitro-ui/shim'
 ```
 
-The shim only activates when `process.env` is missing or not an object, so it is a no-op in conforming runtimes. It also runs automatically when `better-auth-nitro-ui/client` is imported, but a direct `better-auth/*` import that is evaluated earlier in the module graph can still crash first — the entry-file import is the reliable ordering.
+The shim only activates when `process.env` is missing or not an object, so it is a no-op in conforming runtimes. It also runs automatically when `better-auth-nitro-ui/client` is imported, but a direct `better-auth/*` import that is evaluated earlier in the module graph can still crash first — the entry-file import is the reliable ordering. When `nitro-compat` is installed, import it immediately after the shim so native lifecycle and incoming-link hooks initialize cleanly across dev reloads:
+
+```ts
+import 'better-auth-nitro-ui/shim'
+import 'nitro-compat'
+```
 
 Storage is injected explicitly. A scheme is required and is used to construct native callback URLs.
 
@@ -159,7 +164,7 @@ const usedGoogle = await authClient.isLastUsedLoginMethod('google')
 await authClient.clearLastUsedLoginMethod()
 ```
 
-Unlike `@better-auth/expo/plugins`, the plugin actions are async (`Promise`) so they work cleanly with async `NitroAuthStorage` backends such as `createKeychainStorage()`.
+Unlike `@better-auth/expo/plugins`, the plugin actions are async (`Promise`) so they work cleanly with async `NitroAuthStorage` backends such as `createKeychainStorage()`. When used alongside `nitroClient`, it records both fetch-based sign-ins (email/password, email OTP, `/callback/:provider`, `/siwe/verify`, passkey, and ID-token `signIn.social`) and browser-based `signIn.social` completions.
 
 ## Platform setup
 
@@ -234,13 +239,15 @@ The storage layer degrades gracefully when the keychain is unavailable — reads
 
 ### Per-platform or custom storage
 
-If your app targets mobile and macOS together, select MMKV on macOS and Keychain/Keystore on iOS/Android:
+If your app targets mobile and macOS together (using `nitro-ui-macos` alongside mobile targets), select MMKV on macOS and Keychain/Keystore on iOS/Android:
 
 ```ts
+import { createAuthClient } from 'better-auth/react'
 import { Platform } from 'nitro-ui-core'
 import { createKeychainStorage } from 'better-auth-nitro-ui/adapters/keychain'
 import { nitroClient } from 'better-auth-nitro-ui/client'
 
+// `mmkvStorage` from the section above
 const storage =
   Platform.OS === 'macos'
     ? mmkvStorage
