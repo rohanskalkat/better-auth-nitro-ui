@@ -6,14 +6,21 @@ import type {
 } from "@better-auth/core";
 import type { Session, User } from "@better-auth/core/db";
 import {
-	parseSetCookieHeader,
-	SECURE_COOKIE_PREFIX,
-	stripSecureCookiePrefix,
-} from "better-auth/cookies/utils";
+	getCookie,
+	getOAuthStateValue,
+	getSetCookie,
+	hasBetterAuthCookies,
+	hasSessionCookieChanged,
+	normalizeScheme,
+} from "./cookies";
+import { installDeepLinkConsumption, mergeDeepLinkCookie } from "./deep-links";
+import { notifyLastLoginMethod } from "./last-login-hook";
+import { installNitroFocusManager } from "./session-refresh";
 import type { NitroAuthStorage } from "./storage";
 import { createManagedStorage } from "./storage";
 import { PACKAGE_VERSION } from "./version";
 
+export { getCookie, getSetCookie, hasBetterAuthCookies } from "./cookies";
 export type { NitroAuthStorage } from "./storage";
 export { createManagedStorage, normalizeCookieName } from "./storage";
 
@@ -47,7 +54,7 @@ export interface NitroClientOptions {
 	 * sessions. These are passed directly to `nitro-web-browser`'s
 	 * `openAuthSessionAsync`.
 	 *
-	 * For example, on iOS you can use `{ preferEphemeralSession: true }` to prevent
+	 * For example, on iOS and macOS you can use `{ preferEphemeralSession: true }` to prevent
 	 * the authentication session from sharing cookies with the user's default
 	 * browser session:
 	 *
@@ -195,181 +202,36 @@ function safeJSONParse<T>(value: string | null | undefined): T | null {
 	}
 }
 
-interface StoredCookie {
-	value: string;
-	expires: string | null;
-}
-
 function defineNitroClientPlugin<Plugin extends BetterAuthClientPlugin>(
 	plugin: Plugin,
 ): Plugin {
 	return plugin;
 }
 
-export function getSetCookie(header: string, prevCookie?: string | undefined) {
-	const parsed = parseSetCookieHeader(header);
-	const toSetCookie =
-		safeJSONParse<Record<string, StoredCookie>>(prevCookie) ?? {};
-	parsed.forEach((cookie, key) => {
-		const expiresAt = cookie["expires"];
-		const maxAge = cookie["max-age"];
-		if (maxAge !== undefined && Number(maxAge) <= 0) {
-			delete toSetCookie[key];
-			return;
-		}
-		const expires = maxAge
-			? new Date(Date.now() + Number(maxAge) * 1000)
-			: expiresAt
-				? new Date(String(expiresAt))
-				: null;
-		const validExpires = expires && !Number.isNaN(expires.getTime());
-		if (validExpires && expires.getTime() <= Date.now()) {
-			delete toSetCookie[key];
-			return;
-		}
-		toSetCookie[key] = {
-			value: cookie["value"],
-			expires: validExpires ? expires.toISOString() : null,
-		};
-	});
-	return JSON.stringify(toSetCookie);
+function readStringProperty(obj: object, key: string): string | undefined {
+	const value: unknown = Reflect.get(obj, key);
+	return typeof value === "string" ? value : undefined;
 }
 
-export function getCookie(cookie: string | null) {
-	const parsed = safeJSONParse<Record<string, StoredCookie>>(cookie) ?? {};
-	const toSend = Object.entries(parsed).reduce((acc, [key, value]) => {
-		if (value.expires && new Date(value.expires) < new Date()) {
-			return acc;
-		}
-		const encoded = `${key}=${encodeURIComponent(value.value)}`;
-		return acc ? `${acc}; ${encoded}` : encoded;
-	}, "");
-	return toSend;
-}
-
-function getOAuthStateValue(
-	cookieJson: string | null,
-	cookiePrefix: string | string[],
-): string | null {
-	if (!cookieJson) return null;
-
-	const parsed = safeJSONParse<Record<string, StoredCookie>>(cookieJson);
-	if (!parsed) return null;
-
-	const prefixes = Array.isArray(cookiePrefix) ? cookiePrefix : [cookiePrefix];
-
-	for (const prefix of prefixes) {
-		// cookie strategy uses: <prefix>.oauth_state
-		const candidates = [
-			`${SECURE_COOKIE_PREFIX}${prefix}.oauth_state`,
-			`${prefix}.oauth_state`,
-		];
-
-		for (const name of candidates) {
-			const entry = parsed?.[name];
-			if (!entry?.value) continue;
-			if (entry.expires && new Date(entry.expires) < new Date()) continue;
-			return entry.value;
+function parseRequestBodyFields(body: unknown): {
+	callbackURL?: string | undefined;
+	provider?: string | undefined;
+} {
+	let target: unknown = body;
+	if (typeof body === "string") {
+		try {
+			target = JSON.parse(body);
+		} catch {
+			return {};
 		}
 	}
-
-	return null;
-}
-
-/**
- * Compare if session cookies have actually changed by comparing their values.
- * Ignores expiry timestamps that naturally change on each request.
- *
- * @param prevCookie - Previous cookie JSON string
- * @param newCookie - New cookie JSON string
- * @returns true if session cookies have changed, false otherwise
- */
-function hasSessionCookieChanged(
-	prevCookie: string | null,
-	newCookie: string,
-): boolean {
-	if (!prevCookie) return true;
-
-	try {
-		const prev = JSON.parse(prevCookie) as Record<string, StoredCookie>;
-		const next = JSON.parse(newCookie) as Record<string, StoredCookie>;
-
-		// Get all session-related cookie keys (session_token, session_data)
-		const sessionKeys = new Set<string>();
-		Object.keys(prev).forEach((key) => {
-			if (key.includes("session_token") || key.includes("session_data")) {
-				sessionKeys.add(key);
-			}
-		});
-		Object.keys(next).forEach((key) => {
-			if (key.includes("session_token") || key.includes("session_data")) {
-				sessionKeys.add(key);
-			}
-		});
-
-		// Compare the values of session cookies (ignore expires timestamps)
-		for (const key of sessionKeys) {
-			const prevValue = prev[key]?.value;
-			const nextValue = next[key]?.value;
-			if (prevValue !== nextValue) {
-				return true;
-			}
-		}
-
-		return false;
-	} catch {
-		// If parsing fails, assume cookie changed
-		return true;
+	if (typeof target !== "object" || target === null || Array.isArray(target)) {
+		return {};
 	}
-}
-
-/**
- * Check if the Set-Cookie header contains better-auth cookies.
- * This prevents infinite refetching when non-better-auth cookies (like third-party cookies) change.
- *
- * Supports multiple cookie naming patterns:
- * - Default: "better-auth.session_token", "better-auth-passkey", "__Secure-better-auth.session_token"
- * - Custom prefix: "myapp.session_token", "myapp-passkey", "__Secure-myapp.session_token"
- * - Custom full names: "my_custom_session_token", "custom_session_data"
- * - No prefix (cookiePrefix=""): matches any cookie with known suffixes
- * - Multiple prefixes: ["better-auth", "my-app"] matches cookies starting with any of the prefixes
- *
- * @param setCookieHeader - The Set-Cookie header value
- * @param cookiePrefix - The cookie prefix(es) to check for. Can be a string, array of strings, or empty string.
- * @returns true if the header contains better-auth cookies, false otherwise
- */
-export function hasBetterAuthCookies(
-	setCookieHeader: string,
-	cookiePrefix: string | string[],
-): boolean {
-	const cookies = parseSetCookieHeader(setCookieHeader);
-	const cookieSuffixes = ["session_token", "session_data"];
-	const prefixes = Array.isArray(cookiePrefix) ? cookiePrefix : [cookiePrefix];
-
-	// Check if any cookie is a better-auth cookie
-	for (const name of cookies.keys()) {
-		// Remove __Secure- prefix if present for comparison
-		const nameWithoutSecure = stripSecureCookiePrefix(name);
-
-		// Check against all provided prefixes
-		for (const prefix of prefixes) {
-			if (prefix) {
-				// When prefix is provided, check if cookie starts with the prefix
-				// This matches all better-auth cookies including session cookies, passkey cookies, etc.
-				if (nameWithoutSecure.startsWith(prefix)) {
-					return true;
-				}
-			} else {
-				// When prefix is empty, check for common better-auth cookie patterns
-				for (const suffix of cookieSuffixes) {
-					if (nameWithoutSecure.endsWith(suffix)) {
-						return true;
-					}
-				}
-			}
-		}
-	}
-	return false;
+	return {
+		callbackURL: readStringProperty(target, "callbackURL"),
+		provider: readStringProperty(target, "provider"),
+	};
 }
 
 function createURL(path: string, scheme: string) {
@@ -383,6 +245,7 @@ function getOrigin(scheme: string) {
 
 export const nitroClient = (opts: NitroClientOptions) => {
 	installNitroFetchPolyfill();
+	installNitroFocusManager();
 	let store: ClientStore | null = null;
 	const storagePrefix = opts?.storagePrefix || "better-auth";
 	const cookieName = `${storagePrefix}_cookie`;
@@ -445,11 +308,19 @@ export const nitroClient = (opts: NitroClientOptions) => {
 		await storage.setItem(localCacheName, "{}");
 	};
 
-	const nativeScheme = opts.scheme;
+	const trimmedScheme = opts.scheme.trim();
+
+	if (!trimmedScheme) {
+		throw new Error(
+			"A URL scheme is required. Please provide a scheme in the client options.",
+		);
+	}
+
+	const nativeScheme = normalizeScheme(trimmedScheme);
 
 	if (!nativeScheme) {
 		throw new Error(
-			"A URL scheme is required. Please provide a scheme in the client options.",
+			`Invalid URL scheme "${opts.scheme}". Pass the scheme name without "://" (for example, "myapp").`,
 		);
 	}
 	return defineNitroClientPlugin({
@@ -457,6 +328,13 @@ export const nitroClient = (opts: NitroClientOptions) => {
 		version: PACKAGE_VERSION,
 		getActions(_fetch: unknown, $store) {
 			store = $store;
+			installDeepLinkConsumption({
+				nativeScheme,
+				storage,
+				cookieName,
+				cookiePrefix,
+				notify: () => store?.notify("$sessionSignal"),
+			});
 			return {
 				/**
 				 * Get the stored cookie.
@@ -525,11 +403,7 @@ export const nitroClient = (opts: NitroClientOptions) => {
 							(isSignInRequest || isLinkSocialRequest) &&
 							!isIdTokenRequest // id token is used for silent sign-in
 						) {
-							const callbackURL =
-								typeof requestBody === "string"
-									? safeJSONParse<{ callbackURL?: string | undefined }>(requestBody)
-										?.callbackURL
-									: undefined;
+							const { callbackURL, provider } = parseRequestBodyFields(requestBody);
 							const signInURL = context.data?.url;
 							if (!signInURL || !callbackURL) return;
 							const Browser = await loadWebBrowser();
@@ -557,16 +431,20 @@ export const nitroClient = (opts: NitroClientOptions) => {
 								opts?.webBrowserOptions,
 							);
 							if (result.type !== "success" || !result.url) return;
-							const url = new URL(result.url);
-							if (url.protocol !== `${nativeScheme}:`) return;
-							const cookie = url.searchParams.get("cookie");
-							if (!cookie) return;
-							const update = await storage.updateItem(
+							const merged = await mergeDeepLinkCookie(
+								result.url,
+								nativeScheme,
+								storage,
 								cookieName,
-								(currentValue) =>
-									getSetCookie(cookie, currentValue ?? undefined),
+								cookiePrefix,
 							);
-							if (update) {
+							if (merged.written && isSignInRequest) {
+								await notifyLastLoginMethod(store, {
+									provider,
+									callbackUrl: result.url,
+								});
+							}
+							if (merged.sessionChanged) {
 								store?.notify("$sessionSignal");
 							}
 						}

@@ -12,8 +12,9 @@
     "@types/node": "^26.6.11",
     "better-auth": "1.7.29",
     "better-call": "1.4.6",
+    "nitro-compat": "0.1.0",
     "nitro-keychain": "0.1.0",
-    "nitro-web-browser": "0.1.1",
+    "nitro-web-browser": "0.2.0",
     "publint": "^0.3.25",
     "tsdown": "^0.23.8",
     "typescript": "^7.0.2",
@@ -23,8 +24,9 @@
     "@better-auth/core": "^1.7.29",
     "better-auth": "^1.7.29",
     "better-call": "~1.4.5",
-    "nitro-web-browser": ">=0.1.1",
-    "nitro-keychain": ">=0.1.0"
+    "nitro-web-browser": ">=0.2.0",
+    "nitro-keychain": ">=0.1.0",
+    "nitro-compat": ">=0.1.0"
   },
   "scripts": {
     "build": "tsdown",
@@ -50,7 +52,7 @@
     "tag": "latest",
     "access": "public"
   },
-  "description": "Better Auth integration for NitroUI applications (server and client plugins).",
+  "description": "Better Auth integration for NitroUI applications on iOS, Android, and macOS (server and client plugins).",
   "keywords": [
     "better-auth",
     "nitro-ui",
@@ -58,8 +60,10 @@
     "auth",
     "oauth",
     "mobile",
+    "desktop",
     "ios",
     "android",
+    "macos",
     "typescript"
   ],
   "homepage": "https://github.com/rohanskalkat/better-auth-nitro-ui#readme",
@@ -88,6 +92,10 @@
       "types": "./dist/client.d.ts",
       "default": "./dist/client.js"
     },
+    "./plugins": {
+      "types": "./dist/plugins.d.ts",
+      "default": "./dist/plugins.js"
+    },
     "./package.json": "./package.json",
     "./adapters/keychain": {
       "types": "./dist/adapters/keychain.d.ts",
@@ -106,6 +114,9 @@
       "optional": true
     },
     "nitro-keychain": {
+      "optional": true
+    },
+    "nitro-compat": {
       "optional": true
     }
   },

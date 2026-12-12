@@ -91,13 +91,31 @@ describe('cookie utilities', () => {
 })
 
 describe('nitro client plugin', () => {
-  it('requires an explicit scheme', () => {
+  it('requires a valid explicit scheme', () => {
     expect(() =>
       nitroClient({
         scheme: '',
         storage: memoryStorage(),
       }),
     ).toThrow('A URL scheme is required')
+    expect(() =>
+      nitroClient({
+        scheme: '   ',
+        storage: memoryStorage(),
+      }),
+    ).toThrow('A URL scheme is required')
+    expect(() =>
+      nitroClient({
+        scheme: 'myapp://',
+        storage: memoryStorage(),
+      }),
+    ).toThrow('Invalid URL scheme')
+    expect(() =>
+      nitroClient({
+        scheme: 'myapp:',
+        storage: memoryStorage(),
+      }),
+    ).toThrow('Invalid URL scheme')
   })
 
   it('stores cookies and uses them for session requests', async () => {
@@ -272,5 +290,106 @@ describe('nitro client plugin', () => {
     expect(result.error).toBeNull()
     const session = await client.getSession()
     expect(session.data?.user.email).toBe(testUser.email)
+  })
+
+  it('normalizes mixed-case schemes for OAuth callbacks and headers', async () => {
+    const backing = memoryStorage()
+    const { client } = await getTestInstance(
+      {
+        emailAndPassword: { enabled: true },
+        socialProviders: {
+          google: { clientId: 'test', clientSecret: 'test' },
+        },
+        plugins: [nitro()],
+        trustedOrigins: ['myapp://'],
+      },
+      {
+        clientOptions: {
+          plugins: [
+            nitroClient({
+              scheme: '  MyApp  ',
+              storage: backing,
+            }),
+          ],
+        },
+      },
+    )
+
+    browserMock.openAuthSessionAsync.mockClear()
+    browserMock.openAuthSessionAsync.mockResolvedValueOnce({
+      type: 'success',
+      url: 'MyApp:///dashboard?cookie=better-auth.session_token%3Dmixed-case-token%3B%20Path%3D%2F%3B%20HttpOnly',
+    })
+
+    await client.signIn.social({
+      provider: 'google',
+      callbackURL: '/dashboard',
+    })
+
+    expect(browserMock.openAuthSessionAsync).toHaveBeenCalledWith(
+      expect.stringContaining('/nitro-authorization-proxy'),
+      'myapp:///dashboard',
+      undefined,
+    )
+    expect(backing.values.get('better-auth_cookie')).toContain('mixed-case-token')
+  })
+
+  it('ignores malformed URLs, non-Better-Auth cookies, and unchanged session tokens on OAuth redirect', async () => {
+    const { backing, client } = await createFixture()
+    // Seed an empty cookie jar so initial oauth_state writes do not trigger
+    // the null -> object transition in hasSessionCookieChanged.
+    backing.values.set('better-auth_cookie', '{}')
+    const onSessionSignal = vi.fn()
+    client.$store.listen('$sessionSignal', onSessionSignal)
+    onSessionSignal.mockClear()
+
+    browserMock.openAuthSessionAsync.mockResolvedValueOnce({
+      type: 'success',
+      url: '::not-a-url',
+    })
+    await expect(
+      client.signIn.social({
+        provider: 'google',
+        callbackURL: '/dashboard',
+      }),
+    ).resolves.toBeDefined()
+    expect(backing.values.get('better-auth_cookie') ?? '').not.toContain('session_token')
+    expect(onSessionSignal).not.toHaveBeenCalled()
+
+    browserMock.openAuthSessionAsync.mockResolvedValueOnce({
+      type: 'success',
+      url: 'nitroexample:///dashboard?cookie=other%3D1',
+    })
+    await client.signIn.social({
+      provider: 'google',
+      callbackURL: '/dashboard',
+    })
+    const afterOtherCookie = backing.values.get('better-auth_cookie') ?? ''
+    expect(afterOtherCookie).not.toContain('other')
+    expect(afterOtherCookie).not.toContain('session_token')
+    expect(onSessionSignal).not.toHaveBeenCalled()
+
+    const tokenUrl =
+      'nitroexample:///dashboard?cookie=better-auth.session_token%3Dsame-token%3B%20Path%3D%2F%3B%20HttpOnly'
+    browserMock.openAuthSessionAsync.mockResolvedValueOnce({
+      type: 'success',
+      url: tokenUrl,
+    })
+    await client.signIn.social({
+      provider: 'google',
+      callbackURL: '/dashboard',
+    })
+    expect(onSessionSignal).toHaveBeenCalledTimes(1)
+
+    // Returning the same session token must not fire a redundant $sessionSignal.
+    browserMock.openAuthSessionAsync.mockResolvedValueOnce({
+      type: 'success',
+      url: tokenUrl,
+    })
+    await client.signIn.social({
+      provider: 'google',
+      callbackURL: '/dashboard',
+    })
+    expect(onSessionSignal).toHaveBeenCalledTimes(1)
   })
 })

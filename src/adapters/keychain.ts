@@ -85,6 +85,11 @@ function toServiceName(prefix: string, key: string) {
  * contract. Better Auth values are stored as credential passwords. Empty
  * values delete their credential because neither iOS Keychain nor Android
  * Keystore can persist an empty password.
+ *
+ * Note: `nitro-keychain@0.1.0` does not currently persist or read items
+ * reliably on macOS because it writes with `kSecUseDataProtectionKeychain: true`
+ * while omitting it on read/delete queries. Prefer another `NitroAuthStorage`
+ * (such as `nitro-mmkv`) on macOS for now.
  */
 export function createKeychainStorage(
   options: KeychainStorageAdapterOptions = {},

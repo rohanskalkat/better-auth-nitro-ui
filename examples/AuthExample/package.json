@@ -16,13 +16,14 @@
   "dependencies": {
     "better-auth": "1.7.29",
     "better-auth-nitro-ui": "workspace:*",
+    "nitro-compat": "0.1.0",
     "nitro-keychain": "0.1.0",
     "nitro-ui-cli": "0.3.0",
     "nitro-ui-core": "0.3.0",
     "nitro-ui-glass": "0.3.0",
     "nitro-ui-navigation": "0.3.0",
     "nitro-ui-renderer": "0.3.0",
-    "nitro-web-browser": "0.1.1",
+    "nitro-web-browser": "0.2.0",
     "react": "19.3.0"
   },
   "devDependencies": {
