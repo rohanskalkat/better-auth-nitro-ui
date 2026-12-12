@@ -3,12 +3,12 @@
  *
  * The server plugin can redirect to trusted custom-scheme deep links carrying
  * a `?cookie=` payload (email magic-link confirmations, SSO callbacks). This
- * module consumes those links through nitro-rn-compat's Linking API — both
+ * module consumes those links through nitro-compat's Linking API — both
  * the cold-start link the OS launched the app with and links delivered while
  * the app is running — and merges their cookies into local storage exactly
  * like the browser-based OAuth return flow does.
  *
- * nitro-rn-compat is an optional dependency: when it is absent the
+ * nitro-compat is an optional dependency: when it is absent the
  * consumption silently does nothing.
  */
 
@@ -25,10 +25,8 @@ interface LinkingLike {
 
 async function loadLinking(): Promise<LinkingLike | undefined> {
 	try {
-		const module = (await import("nitro-rn-compat")) as {
-			Linking?: LinkingLike
-		}
-		return module.Linking
+		const compatModule = await import("nitro-compat")
+		return compatModule.Linking
 	} catch {
 		return undefined
 	}

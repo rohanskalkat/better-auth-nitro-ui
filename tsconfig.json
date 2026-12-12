@@ -35,8 +35,8 @@
       "nitro-web-browser": [
         "./types/nitro-web-browser.ts"
       ],
-      "nitro-rn-compat": [
-        "./types/nitro-rn-compat.ts"
+      "nitro-compat": [
+        "./types/nitro-compat.ts"
       ]
     }
   },

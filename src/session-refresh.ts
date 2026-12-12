@@ -5,10 +5,10 @@
  * global symbol keys and subscribes to them when the client initializes. In
  * NitroUI there is no document visibility or navigator connectivity, so the
  * default managers never fire. This module replaces the focus manager with
- * one backed by nitro-rn-compat's AppState, so sessions refetch when the app
+ * one backed by nitro-compat's AppState, so sessions refetch when the app
  * returns to the foreground.
  *
- * nitro-rn-compat is an optional dependency: the binding is a lazy dynamic
+ * nitro-compat is an optional dependency: the binding is a lazy dynamic
  * import, and when the package is absent the manager simply never fires.
  */
 
@@ -66,12 +66,10 @@ class NitroFocusManager implements FocusManagerShape {
 	private async bindAppState(): Promise<void> {
 		let appState: AppStateLike | undefined
 		try {
-			const module = (await import("nitro-rn-compat")) as {
-				AppState?: AppStateLike
-			}
-			appState = module.AppState
+			const compatModule = await import("nitro-compat")
+			appState = compatModule.AppState
 		} catch {
-			// nitro-rn-compat is not installed or the runtime is not NitroUI;
+			// nitro-compat is not installed or the runtime is not NitroUI;
 			// foreground refetch is unavailable and the manager stays quiet.
 			return
 		}

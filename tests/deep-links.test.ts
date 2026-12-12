@@ -28,7 +28,7 @@ const linkingMock = vi.hoisted(() => {
 	}
 })
 
-vi.mock('nitro-rn-compat', () => ({
+vi.mock('nitro-compat', () => ({
 	get Linking() {
 		if (!linkingMock.available) {
 			throw new Error('unavailable')
@@ -134,7 +134,7 @@ describe('installDeepLinkConsumption', () => {
 		expect(values.get('better-auth_cookie')).toContain('session_token')
 	})
 
-	it('does nothing when nitro-rn-compat is unavailable', async () => {
+	it('does nothing when nitro-compat is unavailable', async () => {
 		linkingMock.reset()
 		linkingMock.available = false
 		const { storage } = memoryManagedStorage()

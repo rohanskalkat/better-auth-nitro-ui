@@ -9,22 +9,29 @@ Standalone [Better Auth](https://www.better-auth.com/) server and client integra
 Install in the NitroUI application:
 
 ```sh
-bun add better-auth-nitro-ui better-auth nitro-web-browser nitro-keychain
+bun add better-auth-nitro-ui better-auth nitro-web-browser nitro-compat nitro-keychain
 ```
 
-`nitro-web-browser` and `nitro-keychain` contain native code; run the application's normal native preparation step after installing so the modules are linked. On the server, only `better-auth-nitro-ui` and `better-auth` are needed:
+`nitro-web-browser`, `nitro-compat`, and `nitro-keychain` contain native code and must be installed as direct dependencies of the NitroUI application so `nitro-ui-cli` autolinks them; run the application's normal native preparation step after installing. On the server, only `better-auth-nitro-ui` and `better-auth` are needed:
 
 ```sh
 bun add better-auth-nitro-ui better-auth
 ```
 
-The two native packages are marked optional peer dependencies only so unusual setups can omit them — email/password-only apps never invoke the browser module, and applications with their own storage implementation can skip the keychain adapter. Typical applications should install both.
+The three native packages are marked optional peer dependencies so minimal setups can omit what they do not use:
+
+- `nitro-web-browser` — browser-based OAuth sessions (requires `nitro-compat` as a peer dependency in newer releases);
+- `nitro-compat` — `AppState` and `Linking` primitives used for foreground session refetch, cold-start and warm deep-link cookie consumption, and `nitro-web-browser` Android redirect handling;
+- `nitro-keychain` — built-in keychain/keystore storage adapter (`createKeychainStorage()`), which applications providing a custom `NitroAuthStorage` can skip.
+
+Email/password-only apps never invoke the browser module and can omit `nitro-web-browser` (as well as `nitro-compat` if foreground refetch and deep-link consumption are not needed). Typical applications should install all three.
 
 ## Entrypoints
 
 - `better-auth-nitro-ui` — Better Auth server plugin
 - `better-auth-nitro-ui/client` — Better Auth client plugin
 - `better-auth-nitro-ui/adapters/keychain` — optional `nitro-keychain` storage adapter
+- `better-auth-nitro-ui/shim` — runtime compatibility shim normalizing `process.env` and `globalThis.window` for NitroUI
 
 ## Server setup
 
@@ -111,7 +118,7 @@ nitroClient({
 })
 ```
 
-The client uses `nitro-web-browser` for system authentication sessions. Install and configure it in the consuming NitroUI application.
+The client uses `nitro-web-browser` (with its `nitro-compat` peer dependency) for system authentication sessions. Install and configure both in the consuming NitroUI application.
 
 ## Storage contract
 
@@ -161,13 +168,13 @@ Supported:
 - persistent native cookies and cold-start session cache hydration;
 - browser-based social/OAuth authorization through `nitro-web-browser` and the server authorization proxy;
 - deep-link cookie propagation for trusted custom-scheme callbacks handled by the Better Auth server plugin;
-- foreground session refetch and deep-link consumption (cold-start and warm) when `nitro-rn-compat` is installed;
+- foreground session refetch and deep-link consumption (cold-start and warm) when `nitro-compat` is installed;
 - optional wire compatibility with existing `@better-auth/expo` backends.
 
 Current limitations:
 
 - Sessions refetch when the app returns to the foreground, but not yet when network connectivity is restored. Upstream `@better-auth/expo` wires connectivity through `expo-network`; no equivalent network-state primitive exists for NitroUI yet (`nitro-networking` is the fetch stack, not network-state monitoring).
-- Foreground refetch and deep-link consumption require the optional [`nitro-rn-compat`](https://github.com/rohanskalkat/nitro-packages/tree/main/packages/nitro-rn-compat) package and your scheme registered on the main activity/URL types, since NitroUI does not expose lifecycle or incoming-link primitives itself. Without it both features degrade silently, matching earlier behavior.
+- Foreground refetch and deep-link consumption require the optional [`nitro-compat`](https://github.com/rohanskalkat/nitro-packages/tree/main/packages/nitro-compat) package and your scheme registered on iOS/macOS URL types and Android `BrowserRedirectActivity` (or `MainActivity` when `nitro-web-browser` is not used), since NitroUI does not expose lifecycle or incoming-link primitives itself. Without `nitro-compat`, both features degrade silently, matching earlier behavior.
 
 ## Examples
 

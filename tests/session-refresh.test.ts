@@ -29,7 +29,7 @@ const appStateMock = vi.hoisted(() => {
 	}
 })
 
-vi.mock('nitro-rn-compat', () => ({
+vi.mock('nitro-compat', () => ({
 	get AppState() {
 		if (!appStateMock.available) {
 			throw new Error('unavailable')
@@ -99,7 +99,7 @@ describe('installNitroFocusManager', () => {
 		expect(events).toEqual([true])
 	})
 
-	it('stops firing after cleanup and stays quiet without nitro-rn-compat', async () => {
+	it('stops firing after cleanup and stays quiet without nitro-compat', async () => {
 		installNitroFocusManager()
 		const manager = globalManager()
 		if (!manager) throw new Error('manager missing')
