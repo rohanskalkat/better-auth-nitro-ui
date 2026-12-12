@@ -15,6 +15,7 @@
         "@types/node": "^26.6.11",
         "better-auth": "1.7.29",
         "better-call": "1.4.6",
+        "nitro-compat": "0.1.0",
         "nitro-keychain": "0.1.0",
         "nitro-web-browser": "0.1.1",
         "publint": "^0.3.25",
@@ -26,10 +27,12 @@
         "@better-auth/core": "^1.7.29",
         "better-auth": "^1.7.29",
         "better-call": "~1.4.5",
+        "nitro-compat": ">=0.1.0",
         "nitro-keychain": ">=0.1.0",
         "nitro-web-browser": ">=0.1.1",
       },
       "optionalPeers": [
+        "nitro-compat",
         "nitro-keychain",
         "nitro-web-browser",
       ],
@@ -39,6 +42,7 @@
       "dependencies": {
         "better-auth": "1.7.29",
         "better-auth-nitro-ui": "workspace:*",
+        "nitro-compat": "0.1.0",
         "nitro-keychain": "0.1.0",
         "nitro-ui-cli": "0.3.0",
         "nitro-ui-core": "0.3.0",
@@ -576,6 +580,8 @@
     "nanostores": ["nanostores@1.5.5", "", {}, "sha512-FixtE239Gl6Gz0ZGCK0WzvNwObNCIwVT+L7zQcf1QgcA6AzBxblzqe9OT88qiucNkhsjSOqiogSaF5jVbJiqSA=="],
 
     "napi-windows-process-start-time": ["napi-windows-process-start-time@0.1.0", "", { "os": "win32", "cpu": [ "x64", "arm64", ] }, "sha512-zHxhzKsIFu3elch3eFw69WEUGc79DFhbc3nD/WEOzWL/pFFLZRW13EHnuO0c+0YjncE5uCaS9ICHxOBXkb6vPw=="],
+
+    "nitro-compat": ["nitro-compat@0.1.0", "", { "dependencies": { "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8" }, "peerDependencies": { "nitro-ui-core": ">=0.3.0", "nitro-ui-renderer": ">=0.3.0" } }, "sha512-Sh922Iu7O7mrwMy2Y6bJWLF14crRO4OdJTywCz6UQ3US8k+DcXJ/XbQV+Kfxhg4edyBryTwYQg7nZEKwX7nJEw=="],
 
     "nitro-core": ["nitro-core@1.0.0-alpha.nightly.137.gd4793c40b8b8", "", {}, "sha512-9qahcBuzPx+yhhtL4whV798AQ3XtaI5aFUPGE59dNHIT6UDHxGb2jq1BhVNPIGP8wFKd724nIL8KW5fAmWb/jA=="],
 
