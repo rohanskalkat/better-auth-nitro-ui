@@ -17,15 +17,13 @@ Install in the NitroUI application alongside the native modules for your target 
 - **macOS** (with MMKV storage, recommended for now — requires `nitro-web-browser >= 0.2.0`):
 
   ```sh
-  bun add better-auth-nitro-ui better-auth nitro-web-browser@beta nitro-compat nitro-mmkv
+  bun add better-auth-nitro-ui better-auth nitro-web-browser nitro-compat nitro-mmkv
   ```
-
-  *(Use `nitro-web-browser` directly once `0.2.0` is published to the `latest` tag; until then, macOS support is on the `beta` tag.)*
 
 - **All platforms (iOS, Android, and macOS)** in one app:
 
   ```sh
-  bun add better-auth-nitro-ui better-auth nitro-web-browser@beta nitro-compat nitro-keychain nitro-mmkv
+  bun add better-auth-nitro-ui better-auth nitro-web-browser nitro-compat nitro-keychain nitro-mmkv
   ```
 
 - **Server only:**
@@ -38,7 +36,7 @@ Install in the NitroUI application alongside the native modules for your target 
 
 The three peer dependencies are marked optional so minimal setups can omit what they do not use:
 
-- `nitro-web-browser` — browser-based OAuth sessions (`>= 0.2.0` for macOS; requires `nitro-compat` as a peer dependency in newer releases);
+- `nitro-web-browser` — browser-based OAuth sessions (`>= 0.2.0`; supports iOS, Android, and macOS and requires `nitro-compat` as a peer dependency);
 - `nitro-compat` — `AppState` and `Linking` primitives (`>= 0.1.0`) used for foreground session refetch, cold-start and warm deep-link cookie consumption, and `nitro-web-browser` Android redirect handling;
 - `nitro-keychain` — optional built-in keychain/keystore storage adapter (`createKeychainStorage()`), which applications using `nitro-mmkv` or another custom `NitroAuthStorage` can skip.
 

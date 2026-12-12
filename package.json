@@ -14,7 +14,7 @@
     "better-call": "1.4.6",
     "nitro-compat": "0.1.0",
     "nitro-keychain": "0.1.0",
-    "nitro-web-browser": "0.1.1",
+    "nitro-web-browser": "0.2.0",
     "publint": "^0.3.25",
     "tsdown": "^0.23.8",
     "typescript": "^7.0.2",
@@ -24,7 +24,7 @@
     "@better-auth/core": "^1.7.29",
     "better-auth": "^1.7.29",
     "better-call": "~1.4.5",
-    "nitro-web-browser": ">=0.1.1",
+    "nitro-web-browser": ">=0.2.0",
     "nitro-keychain": ">=0.1.0",
     "nitro-compat": ">=0.1.0"
   },
