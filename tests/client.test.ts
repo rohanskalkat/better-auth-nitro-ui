@@ -98,6 +98,12 @@ describe('nitro client plugin', () => {
         storage: memoryStorage(),
       }),
     ).toThrow('A URL scheme is required')
+    expect(() =>
+      nitroClient({
+        scheme: '   ',
+        storage: memoryStorage(),
+      }),
+    ).toThrow('A URL scheme is required')
   })
 
   it('stores cookies and uses them for session requests', async () => {
@@ -272,5 +278,47 @@ describe('nitro client plugin', () => {
     expect(result.error).toBeNull()
     const session = await client.getSession()
     expect(session.data?.user.email).toBe(testUser.email)
+  })
+
+  it('normalizes mixed-case schemes for OAuth callbacks and headers', async () => {
+    const backing = memoryStorage()
+    const { client } = await getTestInstance(
+      {
+        emailAndPassword: { enabled: true },
+        socialProviders: {
+          google: { clientId: 'test', clientSecret: 'test' },
+        },
+        plugins: [nitro()],
+        trustedOrigins: ['myapp://'],
+      },
+      {
+        clientOptions: {
+          plugins: [
+            nitroClient({
+              scheme: '  MyApp  ',
+              storage: backing,
+            }),
+          ],
+        },
+      },
+    )
+
+    browserMock.openAuthSessionAsync.mockClear()
+    browserMock.openAuthSessionAsync.mockResolvedValueOnce({
+      type: 'success',
+      url: 'MyApp:///dashboard?cookie=better-auth.session_token%3Dmixed-case-token%3B%20Path%3D%2F%3B%20HttpOnly',
+    })
+
+    await client.signIn.social({
+      provider: 'google',
+      callbackURL: '/dashboard',
+    })
+
+    expect(browserMock.openAuthSessionAsync).toHaveBeenCalledWith(
+      expect.stringContaining('/nitro-authorization-proxy'),
+      'myapp:///dashboard',
+      undefined,
+    )
+    expect(backing.values.get('better-auth_cookie')).toContain('mixed-case-token')
   })
 })

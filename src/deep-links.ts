@@ -43,6 +43,10 @@ export async function mergeDeepLinkCookie(
 	storage: ManagedNitroAuthStorage,
 	cookieName: string,
 ): Promise<boolean> {
+	const normalizedScheme = nativeScheme.trim().toLowerCase()
+	if (!normalizedScheme) {
+		return false
+	}
 	let url: URL
 	try {
 		url = new URL(urlString)
@@ -51,7 +55,7 @@ export async function mergeDeepLinkCookie(
 	}
 	// The scheme check is the trust boundary: only links in the application's
 	// own scheme may write cookies.
-	if (url.protocol !== `${nativeScheme}:`) {
+	if (url.protocol !== `${normalizedScheme}:`) {
 		return false
 	}
 	const cookie = url.searchParams.get("cookie")

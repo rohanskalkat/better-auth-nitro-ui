@@ -47,6 +47,7 @@ Email/password-only apps never invoke the browser module and can omit `nitro-web
 - `better-auth-nitro-ui` — Better Auth server plugin
 - `better-auth-nitro-ui/client` — Better Auth client plugin
 - `better-auth-nitro-ui/adapters/keychain` — optional `nitro-keychain` storage adapter
+- `better-auth-nitro-ui/plugins` — optional client plugins (`lastLoginMethodClient`)
 - `better-auth-nitro-ui/shim` — runtime compatibility shim normalizing `process.env` and `globalThis.window` for NitroUI
 
 ## Server setup
@@ -135,6 +136,30 @@ nitroClient({
 ```
 
 The client uses `nitro-web-browser` (with its `nitro-compat` peer dependency) for system authentication sessions. Install and configure both in the consuming NitroUI application.
+
+### Last login method plugin
+
+To track which authentication method the user most recently signed in with (adapted from `@better-auth/expo/plugins`), add `lastLoginMethodClient` from `better-auth-nitro-ui/plugins`:
+
+```ts
+import { createAuthClient } from 'better-auth/react'
+import { nitroClient } from 'better-auth-nitro-ui/client'
+import { lastLoginMethodClient } from 'better-auth-nitro-ui/plugins'
+
+export const authClient = createAuthClient({
+  baseURL: 'https://api.example.com/api/auth',
+  plugins: [
+    nitroClient({ scheme: 'myapp', storage }),
+    lastLoginMethodClient({ storage }),
+  ],
+})
+
+const lastMethod = await authClient.getLastUsedLoginMethod()
+const usedGoogle = await authClient.isLastUsedLoginMethod('google')
+await authClient.clearLastUsedLoginMethod()
+```
+
+Unlike `@better-auth/expo/plugins`, the plugin actions are async (`Promise`) so they work cleanly with async `NitroAuthStorage` backends such as `createKeychainStorage()`.
 
 ## Platform setup
 

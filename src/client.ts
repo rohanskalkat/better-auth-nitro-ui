@@ -448,7 +448,7 @@ export const nitroClient = (opts: NitroClientOptions) => {
 		await storage.setItem(localCacheName, "{}");
 	};
 
-	const nativeScheme = opts.scheme;
+	const nativeScheme = opts.scheme.trim().toLowerCase();
 
 	if (!nativeScheme) {
 		throw new Error(

@@ -91,6 +91,36 @@ describe('mergeDeepLinkCookie', () => {
 		expect(await mergeDeepLinkCookie('::not a url', 'example', storage, 'better-auth_cookie')).toBe(false)
 		expect(values.size).toBe(0)
 	})
+
+	it('normalizes mixed-case and whitespace-padded schemes and rejects blank schemes', async () => {
+		const { storage, values } = memoryManagedStorage()
+		expect(
+			await mergeDeepLinkCookie(
+				`MyApp://auth?cookie=${encodeURIComponent(cookiePayload)}`,
+				'  MyApp  ',
+				storage,
+				'better-auth_cookie',
+			),
+		).toBe(true)
+		expect(values.get('better-auth_cookie')).toContain('session_token')
+
+		const lowerResult = await mergeDeepLinkCookie(
+			`myapp://auth?cookie=${encodeURIComponent(cookiePayload)}`,
+			'MyApp',
+			storage,
+			'better-auth_cookie',
+		)
+		expect(lowerResult).toBe(true)
+
+		expect(
+			await mergeDeepLinkCookie(
+				`myapp://auth?cookie=${encodeURIComponent(cookiePayload)}`,
+				'   ',
+				storage,
+				'better-auth_cookie',
+			),
+		).toBe(false)
+	})
 })
 
 describe('installDeepLinkConsumption', () => {

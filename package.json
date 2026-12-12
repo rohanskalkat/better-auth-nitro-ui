@@ -92,6 +92,10 @@
       "types": "./dist/client.d.ts",
       "default": "./dist/client.js"
     },
+    "./plugins": {
+      "types": "./dist/plugins.d.ts",
+      "default": "./dist/plugins.js"
+    },
     "./package.json": "./package.json",
     "./adapters/keychain": {
       "types": "./dist/adapters/keychain.d.ts",
