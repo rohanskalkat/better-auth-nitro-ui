@@ -2,29 +2,47 @@
 
 [![npm version](https://img.shields.io/npm/v/better-auth-nitro-ui)](https://www.npmjs.com/package/better-auth-nitro-ui)
 
-Standalone [Better Auth](https://www.better-auth.com/) server and client integration for NitroUI applications. It provides the same native authentication model as `@better-auth/expo` without depending on Expo or React Native.
+Standalone [Better Auth](https://www.better-auth.com/) server and client integration for NitroUI applications on **iOS, Android, and macOS** (including desktop apps built with `nitro-ui-macos` / `nitro-ui-desktop`). It provides the same native authentication model as `@better-auth/expo` without depending on Expo or React Native.
 
 ## Installation
 
-Install in the NitroUI application:
+Install in the NitroUI application alongside the native modules for your target platform(s):
 
-```sh
-bun add better-auth-nitro-ui better-auth nitro-web-browser nitro-compat nitro-keychain
-```
+- **iOS & Android** (with Keychain / Keystore storage):
 
-`nitro-web-browser`, `nitro-compat`, and `nitro-keychain` contain native code and must be installed as direct dependencies of the NitroUI application so `nitro-ui-cli` autolinks them; run the application's normal native preparation step after installing. On the server, only `better-auth-nitro-ui` and `better-auth` are needed:
+  ```sh
+  bun add better-auth-nitro-ui better-auth nitro-web-browser nitro-compat nitro-keychain
+  ```
 
-```sh
-bun add better-auth-nitro-ui better-auth
-```
+- **macOS** (with MMKV storage, recommended for now — requires `nitro-web-browser >= 0.2.0`):
 
-The three native packages are marked optional peer dependencies so minimal setups can omit what they do not use:
+  ```sh
+  bun add better-auth-nitro-ui better-auth nitro-web-browser@beta nitro-compat nitro-mmkv
+  ```
 
-- `nitro-web-browser` — browser-based OAuth sessions (requires `nitro-compat` as a peer dependency in newer releases);
-- `nitro-compat` — `AppState` and `Linking` primitives used for foreground session refetch, cold-start and warm deep-link cookie consumption, and `nitro-web-browser` Android redirect handling;
-- `nitro-keychain` — built-in keychain/keystore storage adapter (`createKeychainStorage()`), which applications providing a custom `NitroAuthStorage` can skip.
+  *(Use `nitro-web-browser` directly once `0.2.0` is published to the `latest` tag; until then, macOS support is on the `beta` tag.)*
 
-Email/password-only apps never invoke the browser module and can omit `nitro-web-browser` (as well as `nitro-compat` if foreground refetch and deep-link consumption are not needed). Typical applications should install all three.
+- **All platforms (iOS, Android, and macOS)** in one app:
+
+  ```sh
+  bun add better-auth-nitro-ui better-auth nitro-web-browser@beta nitro-compat nitro-keychain nitro-mmkv
+  ```
+
+- **Server only:**
+
+  ```sh
+  bun add better-auth-nitro-ui better-auth
+  ```
+
+`nitro-web-browser`, `nitro-compat`, `nitro-keychain`, and `nitro-mmkv` contain native code and must be installed as direct dependencies of the NitroUI application so the CLI autolinks them; run your platform's native preparation step after installing (`nitro-ui prepare` on iOS/Android, or `nitro-ui-macos prepare` / macOS build on macOS).
+
+The three peer dependencies are marked optional so minimal setups can omit what they do not use:
+
+- `nitro-web-browser` — browser-based OAuth sessions (`>= 0.2.0` for macOS; requires `nitro-compat` as a peer dependency in newer releases);
+- `nitro-compat` — `AppState` and `Linking` primitives (`>= 0.1.0`) used for foreground session refetch, cold-start and warm deep-link cookie consumption, and `nitro-web-browser` Android redirect handling;
+- `nitro-keychain` — optional built-in keychain/keystore storage adapter (`createKeychainStorage()`), which applications using `nitro-mmkv` or another custom `NitroAuthStorage` can skip.
+
+Email/password-only apps never invoke the browser module and can omit `nitro-web-browser` (as well as `nitro-compat` if foreground refetch and deep-link consumption are not needed).
 
 ## Entrypoints
 
@@ -120,9 +138,15 @@ nitroClient({
 
 The client uses `nitro-web-browser` (with its `nitro-compat` peer dependency) for system authentication sessions. Install and configure both in the consuming NitroUI application.
 
+## Platform setup
+
+- **iOS:** Browser OAuth (`ASWebAuthenticationSession`) works without registering your custom scheme in `CFBundleURLTypes`. Register `CFBundleURLTypes` (or Associated Domains) if you want cold-start/warm magic-link or SSO deep links via `nitro-compat`.
+- **Android:** Register Custom Tabs `<queries>`, `BrowserProxyActivity`, and `BrowserRedirectActivity` (with your scheme) in `AndroidManifest.xml` per the `nitro-web-browser` setup, and keep `android:launchMode="singleTask"` or `"singleTop"` on `MainActivity`. If you omit `nitro-web-browser`, register your scheme `<intent-filter>` on `MainActivity` directly for `nitro-compat` deep links.
+- **macOS:** Browser OAuth (`ASWebAuthenticationSession` via `nitro-web-browser >= 0.2.0`) works without `CFBundleURLTypes`. Register `CFBundleURLTypes` in your macOS `Info.plist` if you want magic-link or SSO deep-link consumption via `nitro-compat`. Use `nitro-mmkv` (or another custom `NitroAuthStorage`) instead of `nitro-keychain` on macOS for now (see [Storage providers](#storage-providers)).
+
 ## Storage contract
 
-The client accepts any async-first string storage implementing:
+The client accepts any sync or async string storage implementing:
 
 ```ts
 interface NitroAuthStorage {
@@ -132,18 +156,47 @@ interface NitroAuthStorage {
 }
 ```
 
-The implementation normalizes keys for native stores, chunks large values into native-store-sized entries, and serializes concurrent writes per key.
+`createManagedStorage` wraps your storage automatically with key normalization, chunking into native-store-sized entries, and serialized per-key writes.
 
-## nitro-keychain adapter
+## Storage providers
+
+### `nitro-mmkv` (recommended on macOS; cross-platform)
+
+Works across iOS, Android, and macOS (and is recommended on macOS while `nitro-keychain` has the macOS query issue noted below):
+
+```ts
+import { MMKV } from 'nitro-mmkv'
+import type { NitroAuthStorage } from 'better-auth-nitro-ui/client'
+
+const mmkv = new MMKV({ id: 'better-auth' })
+
+export const mmkvStorage: NitroAuthStorage = {
+  getItem: (key) => mmkv.getString(key) ?? null,
+  setItem: (key, value) => {
+    mmkv.set(key, value)
+  },
+  removeItem: (key) => {
+    mmkv.remove(key)
+  },
+}
+```
+
+Pass `mmkvStorage` as `storage` to `nitroClient({ scheme, storage: mmkvStorage })`. Unlike `nitro-keychain`, `nitro-mmkv` stores data unencrypted inside the application's private data directory (scoped to the app).
+
+### `nitro-keychain` (`better-auth-nitro-ui/adapters/keychain`, recommended on iOS & Android)
 
 `createKeychainStorage()` stores Better Auth values as credential passwords using `nitro-keychain`. Keys are mapped to unique service names under the `better-auth-nitro-ui` prefix. Empty-string tombstones are represented by deleting the credential because Keychain and Keystore credentials cannot contain empty passwords.
 
 ```ts
+import { createKeychainStorage } from 'better-auth-nitro-ui/adapters/keychain'
+
 const storage = createKeychainStorage({
   servicePrefix: 'com.example.myapp.auth',
   // Additional nitro-keychain options are passed through.
 })
 ```
+
+> **Known issue on macOS:** `nitro-keychain@0.1.0` writes credentials with `kSecUseDataProtectionKeychain: true` (`SecItemAdd`) while omitting that flag from read, existence, and delete queries (`SecItemCopyMatching` / `SecItemDelete`) and requiring macOS keychain signing entitlements. As a result, `createKeychainStorage()` does not persist/read sessions reliably on macOS. Use `nitro-mmkv` (or another custom `NitroAuthStorage`) on macOS for now.
 
 On the iOS Simulator, keychain operations require a signed application build. NitroUI's default build pipeline currently produces unsigned (`CODE_SIGNING_ALLOWED=NO`) builds that cannot use the data-protection keychain, so sign the simulator build ad-hoc — no developer account needed:
 
@@ -156,13 +209,35 @@ xcodebuild -project ios/NitroUI.xcodeproj -scheme NitroUI -configuration Debug \
 
 The storage layer degrades gracefully when the keychain is unavailable — reads become cache misses and writes become no-ops, so sessions work ephemerally instead of crashing — but persistence across relaunches requires the signed build. Android emulators can exercise the real keychain/keystore adapter directly.
 
+### Per-platform or custom storage
+
+If your app targets mobile and macOS together, select MMKV on macOS and Keychain/Keystore on iOS/Android:
+
+```ts
+import { Platform } from 'nitro-ui-core'
+import { createKeychainStorage } from 'better-auth-nitro-ui/adapters/keychain'
+import { nitroClient } from 'better-auth-nitro-ui/client'
+
+const storage =
+  Platform.OS === 'macos'
+    ? mmkvStorage
+    : createKeychainStorage({ servicePrefix: 'com.example.myapp.auth' })
+
+export const authClient = createAuthClient({
+  baseURL: 'https://api.example.com/api/auth',
+  plugins: [nitroClient({ scheme: 'myapp', storage })],
+})
+```
+
+You can also pass any custom sync or async `NitroAuthStorage` implementation (for example an in-memory `Map` for ephemeral sessions or tests).
+
 ## Provenance
 
 This package is a selective TypeScript adaptation of `@better-auth/expo@1.7.29`, with Expo and React Native dependencies replaced by NitroUI-native dependencies. Upstream MIT copyright attribution is preserved in `LICENSE`.
 
 ## Supported flows and limitations
 
-Supported:
+Supported (iOS, Android, and macOS with `nitro-web-browser >= 0.2.0` and `nitro-compat >= 0.1.0`):
 
 - email/password and other non-browser Better Auth flows through the standard Better Auth client;
 - persistent native cookies and cold-start session cache hydration;
@@ -173,8 +248,9 @@ Supported:
 
 Current limitations:
 
-- Sessions refetch when the app returns to the foreground, but not yet when network connectivity is restored. Upstream `@better-auth/expo` wires connectivity through `expo-network`; no equivalent network-state primitive exists for NitroUI yet (`nitro-networking` is the fetch stack, not network-state monitoring).
-- Foreground refetch and deep-link consumption require the optional [`nitro-compat`](https://github.com/rohanskalkat/nitro-packages/tree/main/packages/nitro-compat) package and your scheme registered on iOS/macOS URL types and Android `BrowserRedirectActivity` (or `MainActivity` when `nitro-web-browser` is not used), since NitroUI does not expose lifecycle or incoming-link primitives itself. Without `nitro-compat`, both features degrade silently, matching earlier behavior.
+- **`nitro-keychain` on macOS:** `nitro-keychain@0.1.0` writes to the macOS Data Protection Keychain while querying/deleting without `kSecUseDataProtectionKeychain: true` (and requires signing entitlements), so `createKeychainStorage()` does not persist/read items reliably on macOS. Use `nitro-mmkv` (or another `NitroAuthStorage`) on macOS for now.
+- **Connectivity refetch:** Sessions refetch when the app returns to the foreground, but not yet when network connectivity is restored. Upstream `@better-auth/expo` wires connectivity through `expo-network`; no equivalent network-state primitive exists for NitroUI yet (`nitro-networking` is the fetch stack, not network-state monitoring).
+- **Optional `nitro-compat` hooks:** Foreground refetch and deep-link consumption require the optional [`nitro-compat`](https://github.com/rohanskalkat/nitro-packages/tree/main/packages/nitro-compat) package and your scheme registered on iOS/macOS URL types and Android `BrowserRedirectActivity` (or `MainActivity` when `nitro-web-browser` is not used), since NitroUI does not expose lifecycle or incoming-link primitives itself. Without `nitro-compat`, both features degrade silently, matching earlier behavior.
 
 ## Examples
 

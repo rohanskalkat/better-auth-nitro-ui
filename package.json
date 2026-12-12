@@ -52,7 +52,7 @@
     "tag": "latest",
     "access": "public"
   },
-  "description": "Better Auth integration for NitroUI applications (server and client plugins).",
+  "description": "Better Auth integration for NitroUI applications on iOS, Android, and macOS (server and client plugins).",
   "keywords": [
     "better-auth",
     "nitro-ui",
@@ -60,8 +60,10 @@
     "auth",
     "oauth",
     "mobile",
+    "desktop",
     "ios",
     "android",
+    "macos",
     "typescript"
   ],
   "homepage": "https://github.com/rohanskalkat/better-auth-nitro-ui#readme",

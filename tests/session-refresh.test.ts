@@ -99,6 +99,29 @@ describe('installNitroFocusManager', () => {
 		expect(events).toEqual([true])
 	})
 
+	it('fires focus on macOS window refocus transitions (active -> inactive -> active)', async () => {
+		installNitroFocusManager()
+		const manager = globalManager()
+		if (!manager) throw new Error('manager missing')
+		const events: boolean[] = []
+		manager.subscribe((focused) => {
+			events.push(focused)
+		})
+		manager.setup()
+		await vi.waitFor(() => {
+			expect(appStateMock.listeners.size).toBe(1)
+		})
+
+		appStateMock.emit('inactive')
+		expect(events).toEqual([])
+
+		appStateMock.emit('active')
+		expect(events).toEqual([true])
+
+		appStateMock.emit('active')
+		expect(events).toEqual([true])
+	})
+
 	it('stops firing after cleanup and stays quiet without nitro-compat', async () => {
 		installNitroFocusManager()
 		const manager = globalManager()

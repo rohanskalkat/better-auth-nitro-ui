@@ -49,7 +49,7 @@ export interface NitroClientOptions {
 	 * sessions. These are passed directly to `nitro-web-browser`'s
 	 * `openAuthSessionAsync`.
 	 *
-	 * For example, on iOS you can use `{ preferEphemeralSession: true }` to prevent
+	 * For example, on iOS and macOS you can use `{ preferEphemeralSession: true }` to prevent
 	 * the authentication session from sharing cookies with the user's default
 	 * browser session:
 	 *
