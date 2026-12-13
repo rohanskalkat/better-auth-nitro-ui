@@ -71,7 +71,8 @@ const appStateMock = vi.hoisted(() => {
 })
 
 const networkInfoMock = vi.hoisted(() => {
-  const listeners = new Set<(state: { isInternetReachable?: boolean }) => void>()
+  type EmittedState = { type?: string; isConnected?: boolean; isInternetReachable?: boolean }
+  const listeners = new Set<(state: EmittedState) => void>()
   let available = true
   let throwOnAddListener = false
   let addListenerCalls = 0
@@ -99,19 +100,20 @@ const networkInfoMock = vi.hoisted(() => {
     recordModuleRead() {
       moduleReads += 1
     },
-    addNetworkStateListener(listener: (state: { isInternetReachable?: boolean }) => void) {
+    // The real NetworkSubscription is a callable unsubscribe AND an object
+    // with remove() — model both so tests exercise the dual shape.
+    addNetworkStateListener(listener: (state: EmittedState) => void) {
       addListenerCalls += 1
       if (throwOnAddListener) {
         throw new Error('listener failure')
       }
       listeners.add(listener)
-      return {
-        remove: () => {
-          listeners.delete(listener)
-        },
+      const remove = (): void => {
+        listeners.delete(listener)
       }
+      return Object.assign(remove, { remove })
     },
-    emit(state: { isInternetReachable?: boolean }) {
+    emit(state: EmittedState) {
       for (const listener of [...listeners]) {
         listener(state)
       }
@@ -429,6 +431,77 @@ describe('installNitroOnlineManager', () => {
     // Undefined reachability (e.g. absent isInternetReachable) reads offline.
     networkInfoMock.emit({})
     expect(events).toEqual([false, true, false])
+  })
+
+  it('treats connected-but-unreachable states as offline', async () => {
+    installNitroOnlineManager()
+    const manager = getInstalledNitroOnlineManagerForTests()
+    if (!manager) throw new Error('manager missing')
+    const events: boolean[] = []
+    manager.subscribe((online) => {
+      events.push(online)
+    })
+    manager.setup()
+    await vi.waitFor(() => {
+      expect(networkInfoMock.listeners.size).toBe(1)
+    })
+
+    // Captive portal / unvalidated network: isConnected is true but
+    // isInternetReachable is false — upstream expo treats this as offline.
+    networkInfoMock.emit({ type: 'WIFI', isConnected: true, isInternetReachable: false })
+    expect(events).toEqual([false])
+    expect(manager.isOnline).toBe(false)
+  })
+
+  it('stops delivering events to listeners removed via subscribe() unsubscribe', async () => {
+    installNitroOnlineManager()
+    const manager = getInstalledNitroOnlineManagerForTests()
+    if (!manager) throw new Error('manager missing')
+    const events: boolean[] = []
+    const unsubscribe = manager.subscribe((online) => {
+      events.push(online)
+    })
+    manager.setup()
+    await vi.waitFor(() => {
+      expect(networkInfoMock.listeners.size).toBe(1)
+    })
+
+    networkInfoMock.emit({ isInternetReachable: false })
+    expect(events).toEqual([false])
+
+    unsubscribe()
+    networkInfoMock.emit({ isInternetReachable: true })
+    expect(events).toEqual([false])
+    // isOnline still tracks the network even with no subscribers.
+    expect(manager.isOnline).toBe(true)
+  })
+
+  it('restores online when a later setup fails after a previous offline session', async () => {
+    installNitroOnlineManager()
+    const manager = getInstalledNitroOnlineManagerForTests()
+    if (!manager) throw new Error('manager missing')
+    const events: boolean[] = []
+    manager.subscribe((online) => {
+      events.push(online)
+    })
+
+    const cleanup = manager.setup()
+    await vi.waitFor(() => {
+      expect(networkInfoMock.listeners.size).toBe(1)
+    })
+    networkInfoMock.emit({ isInternetReachable: false })
+    expect(manager.isOnline).toBe(false)
+    cleanup()
+
+    // Module now unavailable: setup fails to bind and must restore online
+    // rather than leaving isOnline stuck at false.
+    networkInfoMock.available = false
+    const cleanupUnavailable = manager.setup()
+    await vi.waitFor(() => {
+      expect(manager.isOnline).toBe(true)
+    })
+    expect(events).toEqual([false, true])
+    cleanupUnavailable()
   })
 
   it('ref-counts overlapping setup callers and makes cleanup idempotent', async () => {

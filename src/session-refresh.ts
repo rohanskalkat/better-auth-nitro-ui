@@ -152,16 +152,6 @@ export interface OnlineManagerShape {
   setup(): () => void
 }
 
-interface NetworkStateLike {
-  readonly isInternetReachable?: boolean | undefined
-}
-
-interface NetworkInfoLike {
-  addNetworkStateListener(
-    listener: (state: NetworkStateLike) => void,
-  ): { remove(): void }
-}
-
 const kOnlineManager = Symbol.for('better-auth:online-manager')
 
 class NitroOnlineManager implements OnlineManagerShape {
@@ -180,8 +170,9 @@ class NitroOnlineManager implements OnlineManagerShape {
 
   setOnline(online: boolean): void {
     // Better Auth refetches on every online event; suppress repeats so
-    // unchanged emissions (e.g. Android RSSI/bandwidth callbacks) do not
-    // consume the refetch rate-limit window.
+    // unchanged emissions (the initial state delivery on registration and
+    // online transport handoffs like Wi-Fi <-> cellular) do not consume the
+    // refetch rate-limit window.
     if (this.isOnline === online) {
       return
     }
@@ -225,7 +216,7 @@ class NitroOnlineManager implements OnlineManagerShape {
 
   private async bindNetworkState(expectedGeneration: number): Promise<void> {
     try {
-      const networkModule: NetworkInfoLike = await import('nitro-network-info')
+      const networkModule = await import('nitro-network-info')
       if (this.generation !== expectedGeneration || this.activeSetups === 0) {
         return
       }
@@ -236,8 +227,12 @@ class NitroOnlineManager implements OnlineManagerShape {
       })
     } catch {
       // nitro-network-info is not installed or network state is unavailable in
-      // this runtime; connectivity refetch is unavailable and isOnline stays
-      // true so other refetch triggers keep working.
+      // this runtime. Matching upstream expo, restore online so offline state
+      // from a previous session does not gate refetches forever; this is a
+      // no-op when isOnline is already true.
+      if (this.generation === expectedGeneration && this.activeSetups > 0) {
+        this.setOnline(true)
+      }
     }
   }
 }
