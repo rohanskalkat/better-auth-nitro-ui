@@ -15,7 +15,7 @@ import {
 } from "./cookies";
 import { installDeepLinkConsumption, mergeDeepLinkCookie } from "./deep-links";
 import { notifyLastLoginMethod } from "./last-login-hook";
-import { installNitroFocusManager } from "./session-refresh";
+import { installNitroFocusManager, installNitroOnlineManager } from "./session-refresh";
 import type { NitroAuthStorage } from "./storage";
 import { createManagedStorage } from "./storage";
 import { PACKAGE_VERSION } from "./version";
@@ -246,6 +246,7 @@ function getOrigin(scheme: string) {
 export const nitroClient = (opts: NitroClientOptions) => {
 	installNitroFetchPolyfill();
 	installNitroFocusManager();
+	installNitroOnlineManager();
 	let store: ClientStore | null = null;
 	const storagePrefix = opts?.storagePrefix || "better-auth";
 	const cookieName = `${storagePrefix}_cookie`;

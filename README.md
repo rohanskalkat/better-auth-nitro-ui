@@ -11,19 +11,19 @@ Install in the NitroUI application alongside the native modules for your target 
 - **iOS & Android** (with Keychain / Keystore storage):
 
   ```sh
-  bun add better-auth-nitro-ui better-auth nitro-web-browser nitro-compat nitro-keychain
+  bun add better-auth-nitro-ui better-auth nitro-web-browser nitro-compat nitro-keychain nitro-network-info
   ```
 
 - **macOS** (with MMKV storage, recommended for now — requires `nitro-web-browser >= 0.2.0`):
 
   ```sh
-  bun add better-auth-nitro-ui better-auth nitro-web-browser nitro-compat nitro-mmkv
+  bun add better-auth-nitro-ui better-auth nitro-web-browser nitro-compat nitro-mmkv nitro-network-info
   ```
 
 - **All platforms (iOS, Android, and macOS)** in one app:
 
   ```sh
-  bun add better-auth-nitro-ui better-auth nitro-web-browser nitro-compat nitro-keychain nitro-mmkv
+  bun add better-auth-nitro-ui better-auth nitro-web-browser nitro-compat nitro-keychain nitro-mmkv nitro-network-info
   ```
 
 - **Server only:**
@@ -32,15 +32,16 @@ Install in the NitroUI application alongside the native modules for your target 
   bun add better-auth-nitro-ui better-auth
   ```
 
-`nitro-web-browser`, `nitro-compat`, `nitro-keychain`, and `nitro-mmkv` contain native code and must be installed as direct dependencies of the NitroUI application so the CLI autolinks them; run your platform's native preparation step after installing (`nitro-ui prepare` on iOS/Android, or `nitro-ui-macos prepare` / macOS build on macOS).
+`nitro-web-browser`, `nitro-compat`, `nitro-keychain`, `nitro-mmkv`, and `nitro-network-info` contain native code and must be installed as direct dependencies of the NitroUI application so the CLI autolinks them; run your platform's native preparation step after installing (`nitro-ui prepare` on iOS/Android, or `nitro-ui-macos prepare` / macOS build on macOS).
 
-The three native peer dependencies are marked optional so minimal setups can omit what they do not use:
+The native peer dependencies are marked optional so minimal setups can omit what they do not use:
 
 - `nitro-web-browser` — browser-based OAuth sessions (`>= 0.2.0`; supports iOS, Android, and macOS and requires `nitro-compat` as a peer dependency);
 - `nitro-compat` — `AppState` and `Linking` primitives (`>= 0.1.0`) used for foreground session refetch, cold-start and warm deep-link cookie consumption, and `nitro-web-browser` Android redirect handling;
-- `nitro-keychain` — optional built-in keychain/keystore storage adapter (`createKeychainStorage()`), which applications using `nitro-mmkv` or another custom `NitroAuthStorage` can skip.
+- `nitro-keychain` — optional built-in keychain/keystore storage adapter (`createKeychainStorage()`), which applications using `nitro-mmkv` or another custom `NitroAuthStorage` can skip;
+- `nitro-network-info` — connectivity state (`>= 0.1.0`; iOS, Android, and macOS) used for session refetch when network connectivity is restored and to hold refetches while offline. Requires `ACCESS_NETWORK_STATE` in `AndroidManifest.xml` on Android (see its README).
 
-Email/password-only apps never invoke the browser module and can omit `nitro-web-browser` (as well as `nitro-compat` if foreground refetch and deep-link consumption are not needed).
+Email/password-only apps never invoke the browser module and can omit `nitro-web-browser` (as well as `nitro-compat` if foreground refetch and deep-link consumption are not needed, and `nitro-network-info` if connectivity refetch is not needed).
 
 ## Entrypoints
 
@@ -274,13 +275,13 @@ Supported (iOS, Android, and macOS with `nitro-web-browser >= 0.2.0` and `nitro-
 - browser-based social/OAuth authorization through `nitro-web-browser` and the server authorization proxy;
 - deep-link cookie propagation for trusted custom-scheme callbacks handled by the Better Auth server plugin;
 - foreground session refetch and deep-link consumption (cold-start and warm) when `nitro-compat` is installed;
+- session refetch when network connectivity is restored (and refetch suppression while offline) when `nitro-network-info` is installed, matching upstream `@better-auth/expo`'s `expo-network` wiring;
 - optional wire compatibility with existing `@better-auth/expo` backends.
 
 Current limitations:
 
 - **`nitro-keychain` on macOS:** `nitro-keychain@0.1.0` writes to the macOS Data Protection Keychain while querying/deleting without `kSecUseDataProtectionKeychain: true` (and requires signing entitlements), so `createKeychainStorage()` does not persist/read items reliably on macOS. Use `nitro-mmkv` (or another `NitroAuthStorage`) on macOS for now.
-- **Connectivity refetch:** Sessions refetch when the app returns to the foreground, but not yet when network connectivity is restored. Upstream `@better-auth/expo` wires connectivity through `expo-network`; no equivalent network-state primitive exists for NitroUI yet (`nitro-networking` is the fetch stack, not network-state monitoring).
-- **Optional `nitro-compat` hooks:** Foreground refetch and deep-link consumption require the optional [`nitro-compat`](https://github.com/rohanskalkat/nitro-packages/tree/main/packages/nitro-compat) package and your scheme registered on iOS/macOS URL types and Android `BrowserRedirectActivity` (or `MainActivity` when `nitro-web-browser` is not used), since NitroUI does not expose lifecycle or incoming-link primitives itself. Without `nitro-compat`, both features degrade silently, matching earlier behavior.
+- **Optional `nitro-compat` hooks:** Foreground refetch and deep-link consumption require the optional [`nitro-compat`](https://github.com/rohanskalkat/nitro-packages/tree/main/packages/nitro-compat) package and your scheme registered on iOS/macOS URL types and Android `BrowserRedirectActivity` (or `MainActivity` when `nitro-web-browser` is not used), since NitroUI does not expose lifecycle or incoming-link primitives itself. Without `nitro-compat`, both features degrade silently, matching earlier behavior. Similarly, connectivity refetch requires the optional [`nitro-network-info`](https://github.com/rohanskalkat/nitro-packages/tree/main/packages/nitro-network-info) package; without it the client stays treated as online and only foreground refetch applies.
 
 ## Examples
 
