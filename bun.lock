@@ -17,6 +17,7 @@
         "better-call": "1.4.6",
         "nitro-compat": "0.1.0",
         "nitro-keychain": "0.1.0",
+        "nitro-network-info": "0.1.0",
         "nitro-web-browser": "0.2.0",
         "publint": "^0.3.25",
         "tsdown": "^0.23.8",
@@ -29,11 +30,13 @@
         "better-call": "~1.4.5",
         "nitro-compat": ">=0.1.0",
         "nitro-keychain": ">=0.1.0",
+        "nitro-network-info": ">=0.1.0",
         "nitro-web-browser": ">=0.2.0",
       },
       "optionalPeers": [
         "nitro-compat",
         "nitro-keychain",
+        "nitro-network-info",
         "nitro-web-browser",
       ],
     },
@@ -44,6 +47,7 @@
         "better-auth-nitro-ui": "workspace:*",
         "nitro-compat": "0.1.0",
         "nitro-keychain": "0.1.0",
+        "nitro-network-info": "0.1.0",
         "nitro-ui-cli": "0.3.0",
         "nitro-ui-core": "0.3.0",
         "nitro-ui-glass": "0.3.0",
@@ -594,6 +598,8 @@
     "nitro-hermes-windows64": ["nitro-hermes-windows64@0.0.0-g26fbb82fad39d9d06901adb1d6d630dacc84c877.b3bb940fc2ef06cd7", "", { "os": "win32", "cpu": "x64" }, "sha512-cUx2bJ+AeRmqxtcVounaWB2mx6WTte0+s9DaoNQtUb4soJJtZfhG1XWv2j9Ke/eh4uN7ad+cSe4WO9hRa7RtsA=="],
 
     "nitro-keychain": ["nitro-keychain@0.1.0", "", { "dependencies": { "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8" } }, "sha512-noRNBirkPFjgP0xlKpdDIV3mprrCBYBeef+gC10QvNwCQ9SHN0dDTM47BTBzPq6xTsPi6k5OaKTkv5K9WF82/Q=="],
+
+    "nitro-network-info": ["nitro-network-info@0.1.0", "", { "dependencies": { "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8" }, "peerDependencies": { "nitro-ui-core": ">=0.3.0", "nitro-ui-renderer": ">=0.3.0", "react": ">=19" } }, "sha512-y3a/vmqLucvub3Iz6+a+u7faEx7iQaqqZNRbusQBov+Z6lYAe6iR82IGO+TdJTqET0lN2DWkSFxXw2v9t2//qw=="],
 
     "nitro-networking": ["nitro-networking@0.3.0", "", { "dependencies": { "event-target-shim": "5.0.1", "nitro-core": "1.0.0-alpha.nightly.137.gd4793c40b8b8", "web-streams-polyfill": "4.2.0" } }, "sha512-sdSaHV0ey6v80WbwilxNxSdt5YtLErzzInOTjvyA0c5SXU2JJ7aG5oqTiYkz1xoDNZhxYpfYwW1RoH1jSxmVyQ=="],
 

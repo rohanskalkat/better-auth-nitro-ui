@@ -11,19 +11,19 @@ Install in the NitroUI application alongside the native modules for your target 
 - **iOS & Android** (with Keychain / Keystore storage):
 
   ```sh
-  bun add better-auth-nitro-ui better-auth nitro-web-browser nitro-compat nitro-keychain
+  bun add better-auth-nitro-ui better-auth nitro-web-browser nitro-compat nitro-keychain nitro-network-info
   ```
 
 - **macOS** (with MMKV storage, recommended for now — requires `nitro-web-browser >= 0.2.0`):
 
   ```sh
-  bun add better-auth-nitro-ui better-auth nitro-web-browser nitro-compat nitro-mmkv
+  bun add better-auth-nitro-ui better-auth nitro-web-browser nitro-compat nitro-mmkv nitro-network-info
   ```
 
 - **All platforms (iOS, Android, and macOS)** in one app:
 
   ```sh
-  bun add better-auth-nitro-ui better-auth nitro-web-browser nitro-compat nitro-keychain nitro-mmkv
+  bun add better-auth-nitro-ui better-auth nitro-web-browser nitro-compat nitro-keychain nitro-mmkv nitro-network-info
   ```
 
 - **Server only:**
@@ -32,15 +32,16 @@ Install in the NitroUI application alongside the native modules for your target 
   bun add better-auth-nitro-ui better-auth
   ```
 
-`nitro-web-browser`, `nitro-compat`, `nitro-keychain`, and `nitro-mmkv` contain native code and must be installed as direct dependencies of the NitroUI application so the CLI autolinks them; run your platform's native preparation step after installing (`nitro-ui prepare` on iOS/Android, or `nitro-ui-macos prepare` / macOS build on macOS).
+`nitro-web-browser`, `nitro-compat`, `nitro-keychain`, `nitro-mmkv`, and `nitro-network-info` contain native code and must be installed as direct dependencies of the NitroUI application so the CLI autolinks them; run your platform's native preparation step after installing (`nitro-ui prepare` on iOS/Android, or `nitro-ui-macos prepare` / macOS build on macOS).
 
-The three native peer dependencies are marked optional so minimal setups can omit what they do not use:
+The native peer dependencies are marked optional so minimal setups can omit what they do not use:
 
 - `nitro-web-browser` — browser-based OAuth sessions (`>= 0.2.0`; supports iOS, Android, and macOS and requires `nitro-compat` as a peer dependency);
-- `nitro-compat` — `AppState` and `Linking` primitives (`>= 0.1.0`) used for foreground session refetch, cold-start and warm deep-link cookie consumption, and `nitro-web-browser` Android redirect handling;
-- `nitro-keychain` — optional built-in keychain/keystore storage adapter (`createKeychainStorage()`), which applications using `nitro-mmkv` or another custom `NitroAuthStorage` can skip.
+- `nitro-compat` — `AppState` and `Linking` primitives (`>= 0.1.0`) **required** for foreground session refetch, cold-start and warm deep-link cookie consumption, and `nitro-web-browser` Android redirect handling (all OAuth and deep-link setups need it — `nitro-web-browser` also declares it as a peer dependency);
+- `nitro-keychain` — optional built-in keychain/keystore storage adapter (`createKeychainStorage()`), which applications using `nitro-mmkv` or another custom `NitroAuthStorage` can skip;
+- `nitro-network-info` — connectivity state (`>= 0.1.0`; iOS, Android, and macOS) used for session refetch when network connectivity is restored and to hold refetches while offline. Requires `ACCESS_NETWORK_STATE` in `AndroidManifest.xml` on Android (see its README).
 
-Email/password-only apps never invoke the browser module and can omit `nitro-web-browser` (as well as `nitro-compat` if foreground refetch and deep-link consumption are not needed).
+Email/password-only apps never invoke the browser module and can omit `nitro-web-browser` (as well as `nitro-compat` if foreground refetch and deep-link consumption are not needed, and `nitro-network-info` if connectivity refetch is not needed).
 
 ## Entrypoints
 
@@ -94,11 +95,12 @@ NitroUI 0.3.x installs `globalThis.process = { env: "development" }` where `env`
 import 'better-auth-nitro-ui/shim'
 ```
 
-The shim only activates when `process.env` is missing or not an object, so it is a no-op in conforming runtimes. It also runs automatically when `better-auth-nitro-ui/client` is imported, but a direct `better-auth/*` import that is evaluated earlier in the module graph can still crash first — the entry-file import is the reliable ordering. When `nitro-compat` is installed, import it immediately after the shim so native lifecycle and incoming-link hooks initialize cleanly across dev reloads:
+The shim only activates when `process.env` is missing or not an object, so it is a no-op in conforming runtimes. It also runs automatically when `better-auth-nitro-ui/client` is imported, but a direct `better-auth/*` import that is evaluated earlier in the module graph can still crash first — the entry-file import is the reliable ordering. When `nitro-compat` or `nitro-network-info` is installed, import them immediately after the shim so native lifecycle, incoming-link, and connectivity hooks initialize cleanly across dev reloads:
 
 ```ts
 import 'better-auth-nitro-ui/shim'
 import 'nitro-compat'
+import 'nitro-network-info'
 ```
 
 Storage is injected explicitly. A scheme is required and is used to construct native callback URLs.
@@ -169,7 +171,7 @@ Unlike `@better-auth/expo/plugins`, the plugin actions are async (`Promise`) so 
 ## Platform setup
 
 - **iOS:** Browser OAuth (`ASWebAuthenticationSession`) works without registering your custom scheme in `CFBundleURLTypes`. Register `CFBundleURLTypes` (or Associated Domains) if you want cold-start/warm magic-link or SSO deep links via `nitro-compat`.
-- **Android:** Register Custom Tabs `<queries>`, `BrowserProxyActivity`, and `BrowserRedirectActivity` (with your scheme) in `AndroidManifest.xml` per the `nitro-web-browser` setup, and keep `android:launchMode="singleTask"` or `"singleTop"` on `MainActivity`. If you omit `nitro-web-browser`, register your scheme `<intent-filter>` on `MainActivity` directly for `nitro-compat` deep links.
+- **Android:** Register Custom Tabs `<queries>`, `BrowserProxyActivity`, and `BrowserRedirectActivity` (with your scheme) in `AndroidManifest.xml` per the `nitro-web-browser` setup, and keep `android:launchMode="singleTask"` or `"singleTop"` on `MainActivity`. If you omit `nitro-web-browser`, register your scheme `<intent-filter>` on `MainActivity` directly for `nitro-compat` deep links. When `nitro-network-info` is installed, also declare `<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />` — without it, connectivity monitoring fails silently.
 - **macOS:** Browser OAuth (`ASWebAuthenticationSession` via `nitro-web-browser >= 0.2.0`) works without `CFBundleURLTypes`. Register `CFBundleURLTypes` in your macOS `Info.plist` if you want magic-link or SSO deep-link consumption via `nitro-compat`. Use `nitro-mmkv` (or another custom `NitroAuthStorage`) instead of `nitro-keychain` on macOS for now (see [Storage providers](#storage-providers)).
 
 ## Storage contract
@@ -273,14 +275,14 @@ Supported (iOS, Android, and macOS with `nitro-web-browser >= 0.2.0` and `nitro-
 - persistent native cookies and cold-start session cache hydration;
 - browser-based social/OAuth authorization through `nitro-web-browser` and the server authorization proxy;
 - deep-link cookie propagation for trusted custom-scheme callbacks handled by the Better Auth server plugin;
-- foreground session refetch and deep-link consumption (cold-start and warm) when `nitro-compat` is installed;
+- foreground session refetch and deep-link consumption (cold-start and warm) via `nitro-compat`;
+- session refetch when network connectivity is restored (and refetch suppression while offline) when `nitro-network-info` is installed, matching upstream `@better-auth/expo`'s `expo-network` wiring;
 - optional wire compatibility with existing `@better-auth/expo` backends.
 
 Current limitations:
 
 - **`nitro-keychain` on macOS:** `nitro-keychain@0.1.0` writes to the macOS Data Protection Keychain while querying/deleting without `kSecUseDataProtectionKeychain: true` (and requires signing entitlements), so `createKeychainStorage()` does not persist/read items reliably on macOS. Use `nitro-mmkv` (or another `NitroAuthStorage`) on macOS for now.
-- **Connectivity refetch:** Sessions refetch when the app returns to the foreground, but not yet when network connectivity is restored. Upstream `@better-auth/expo` wires connectivity through `expo-network`; no equivalent network-state primitive exists for NitroUI yet (`nitro-networking` is the fetch stack, not network-state monitoring).
-- **Optional `nitro-compat` hooks:** Foreground refetch and deep-link consumption require the optional [`nitro-compat`](https://github.com/rohanskalkat/nitro-packages/tree/main/packages/nitro-compat) package and your scheme registered on iOS/macOS URL types and Android `BrowserRedirectActivity` (or `MainActivity` when `nitro-web-browser` is not used), since NitroUI does not expose lifecycle or incoming-link primitives itself. Without `nitro-compat`, both features degrade silently, matching earlier behavior.
+- **Optional package degradation:** Without `nitro-network-info`, connectivity refetch degrades silently — the client stays treated as online so the other enabled refetch triggers (foreground, polling) keep working.
 
 ## Examples
 
